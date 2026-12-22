@@ -6,13 +6,13 @@
 
 ![KDE Plasma 6](https://img.shields.io/badge/KDE_Plasma-6-1D99F3?logo=kde&logoColor=white)
 ![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)
-[![GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-green)](COPYING)
+[![GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
 
 <img src="docs/dolphin-dark.webp" alt="Dolphin with a translucent sidebar that reaches the top of the window, over graphite contents" width="820">
 
 </div>
 
-Vitro is a fork of [Darkly](https://github.com/Bali10050/Darkly). It keeps Darkly's widgets and settings and adds:
+Vitro restyles your Qt apps as dark or light glass, with a window format of its own:
 
 - **A unified window** in Dolphin, Konsole and System Settings: no separate title bar, window buttons drawn into the window, rounded corners. In Dolphin the sidebar reaches the top edge.
 - **A glass sidebar**, translucent over KWin's blur and tinted so a bright wallpaper doesn't turn it grey.
@@ -67,7 +67,7 @@ To try it on one app without installing, after a build:
 
 ### Window decoration
 
-The decoration, floating title bar effect and Plasma theme inherited from Darkly are in the tree, renamed. They compile, but `install.sh` leaves them out and Vitro hasn't been tested with them.
+The tree also has a window decoration and a floating title bar effect. They compile, but `install.sh` leaves them out and they haven't been tested.
 
 ## Icons
 
@@ -75,8 +75,8 @@ The decoration, floating title bar effect and Plasma theme inherited from Darkly
 
 ## Credits and license
 
-Vitro is [GPL-2.0-or-later](COPYING), like the code it comes from. The first commit is an unmodified copy of Darkly 0.6.1, so everything after it is what Vitro changed.
+Vitro is released under the [GNU General Public License](LICENSE), version 3 or later.
 
-- [Darkly](https://github.com/Bali10050/Darkly) by Bali10050 and contributors, itself built on Lightly and KDE's Breeze. See [AUTHORS](AUTHORS) and the file headers.
+- Vitro builds on code from [Darkly](https://github.com/Bali10050/Darkly) 0.6.1 by Bali10050 and contributors, which comes from Lightly and KDE's Breeze, modified since December 2026. Those files keep their copyright and license notices (GPL-2.0-or-later or MIT). See [AUTHORS](AUTHORS).
 - The glyphs in `icons/symbols.json` are [Material Symbols](https://github.com/google/material-design-icons) by Google, under [Apache-2.0](icons/LICENSE-material-symbols.txt).
 - Wallpaper in the screenshots: Alain Gehri, on Unsplash.

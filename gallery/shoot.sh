@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Render the gallery in both schemes, isolated from the user's session and config.
 # usage: shoot.sh <build dir> <wallpaper> <output dir>
 set -euo pipefail

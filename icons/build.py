@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Vitro icon theme on top of Glyph.
 
 Made to sit next to the Dynamic Island: solid one-color glyphs, without outlines,
@@ -162,7 +162,7 @@ def main():
     head = (f'[Icon Theme]\nName=Vitro\nComment=Solid icons over {base.name}\nInherits={base.name},hicolor\nExample=folder\n'
             f'FollowsColorScheme=true\nDirectories={",".join(name for name, _ in sections)}\n')
     write(out / 'index.theme', head + ''.join(f'\n[{name}]\n{body}\n' for name, body in sections))
-    write(out / 'NOTICE.txt', 'Symbols: Material Symbols by Google, Apache-2.0.\nBattery and Wi-Fi levels: from the base theme (see its NOTICE).\nFolders and file types: Vitro, GPL-2.0-or-later.\n')
+    write(out / 'NOTICE.txt', 'Symbols: Material Symbols by Google, Apache-2.0.\nBattery and Wi-Fi levels: from the base theme (see its NOTICE).\nFolders and file types: Vitro, GPL-3.0-or-later.\n')
     print(sum(1 for _ in out.glob('glyph/*/*.svg')), 'glyphs from', len(symbols), 'symbols')
 
 

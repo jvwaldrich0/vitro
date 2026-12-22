@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Renders sample windows with the application style and saves them over a blurred
 // wallpaper. The blur is simulated here; on a real desktop it comes from KWin.
 // usage: vitro-gallery <scheme.colors> <wallpaper> <out.png>

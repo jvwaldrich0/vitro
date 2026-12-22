@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Open one app with Vitro, without installing anything or touching ~/.config.
 # Set VITRO_ICONS to try another icon theme.
 # usage: try.sh dark|light <app> [args...]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Install Vitro for the current user and make it the application style, or undo it.
 # Nothing is written outside the home directory; open apps keep their style until reopened.
 # --dark and --light also switch to the Vitro colors.

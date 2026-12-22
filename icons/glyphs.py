@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Which Material Symbol draws each icon.
 
 SAME: one name per picture of the base theme; every other name of that picture follows it.
