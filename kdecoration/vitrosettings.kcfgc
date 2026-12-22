@@ -1,0 +1,6 @@
+File=vitrosettingsdata.kcfg
+ClassName=InternalSettings
+NameSpace=Vitro
+Singleton=false
+Mutators=true
+GlobalEnums=true

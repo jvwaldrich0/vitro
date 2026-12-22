@@ -1,0 +1,6 @@
+[Misc]
+Name=Vitro
+ConfigPage=kstyle_config/vitrostyleconfig
+Comment=Widget style for Qt Applications
+[KDE]
+WidgetStyle=Vitro

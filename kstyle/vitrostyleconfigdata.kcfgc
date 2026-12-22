@@ -1,0 +1,6 @@
+File=vitro.kcfg
+ClassName=StyleConfigData
+NameSpace=Vitro
+Singleton=true
+Mutators=true
+GlobalEnums=true

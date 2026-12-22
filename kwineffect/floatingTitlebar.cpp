@@ -99,7 +99,7 @@ namespace KWin
     // has moved on.
     //
     // KWin also turns down an effect that was built with another version before
-    // it looks at any of this. Darkly's decoration gets around that, see
+    // it looks at any of this. Vitro's decoration gets around that, see
     // offerRoundedContent() there.
     // -------------------------------------------------------------------------
     class RunningKWin
@@ -396,7 +396,7 @@ namespace KWin
         std::map<EglContext *, Entry> m_entries;
     };
 
-    // How Darkly has a window look. All of that is decided by its decoration, which
+    // How Vitro has a window look. All of that is decided by its decoration, which
     // has the settings and the colours, and paints what is next to everything that
     // this effect adds. It says so in properties, explained in its init(), and this
     // effect goes by them alone.
@@ -410,30 +410,30 @@ namespace KWin
         qreal blurRadius = 0;
     };
 
-    // Nothing if the window is not for this effect. It is for those that Darkly
+    // Nothing if the window is not for this effect. It is for those that Vitro
     // decorates with a floating title bar: the rounded content, the corner fill and the
     // blur at the corners are all made for that look, and have no business with any
-    // other decoration, or with Darkly's title bar when it is not floating.
+    // other decoration, or with Vitro's title bar when it is not floating.
     static std::optional<Look> lookOf(EffectWindow *window)
     {
         const KDecoration3::Decoration *decoration = window->decoration();
         if (!decoration || window->isFullScreen() || !(window->isNormalWindow() || window->isDialog()) || !window->screen()) {
             return std::nullopt;
         }
-        const QVariant radius = decoration->property("darklyContentRadius");
+        const QVariant radius = decoration->property("vitroContentRadius");
         if (!radius.isValid()) {
             return std::nullopt;
         }
-        const QColor line = decoration->property("darklyContentLine").value<QColor>();
-        const QColor topLine = decoration->property("darklyContentTopLine").value<QColor>();
+        const QColor line = decoration->property("vitroContentLine").value<QColor>();
+        const QColor topLine = decoration->property("vitroContentTopLine").value<QColor>();
         return Look{
-            .maximized = decoration->property("darklyShownMaximized").toBool(),
+            .maximized = decoration->property("vitroShownMaximized").toBool(),
             .radius = radius.toReal(),
-            .fill = decoration->property("darklyContentFill").value<QColor>(),
+            .fill = decoration->property("vitroContentFill").value<QColor>(),
             .line = line,
-            .topLine = topLine.isValid() ? topLine : line, // an older Darkly has one colour for both
-            .blurShape = RectF(decoration->property("darklyBlurShape").toRectF()),
-            .blurRadius = decoration->property("darklyBlurRadius").toReal(),
+            .topLine = topLine.isValid() ? topLine : line, // an older Vitro has one colour for both
+            .blurShape = RectF(decoration->property("vitroBlurShape").toRectF()),
+            .blurRadius = decoration->property("vitroBlurRadius").toReal(),
         };
     }
 
@@ -449,7 +449,7 @@ namespace KWin
         return *reinterpret_cast<const QRgb *>(image.constScanLine(0));
     }
 
-    // Whether the decoration asks for blur behind it. Darkly does only while what
+    // Whether the decoration asks for blur behind it. Vitro does only while what
     // it paints is translucent, so while it does not the corners that are filled
     // to look like a part of it are opaque too, and get no blur either.
     static bool decorationAsksForBlur(EffectWindow *window)
@@ -493,7 +493,7 @@ namespace KWin
     // effect puts there.
     //
     // A window can be opaque in one corner and translucent in the next: the colour
-    // scheme can have an alpha, and Darkly has an opacity of its own for the menu
+    // scheme can have an alpha, and Vitro has an opacity of its own for the menu
     // bar, the side panel and so on. Nothing says which of them is in a corner, and a
     // window that is translucent anywhere does not declare the rest of it opaque
     // either. So the pixels themselves are looked at, which costs next to nothing
@@ -715,7 +715,7 @@ namespace KWin
     // blurs of a window counts as a single rectangle, for KWin's repaints and for the blur
     // itself: with the borders in it that is all of the window. Then all of the screen was
     // painted and blurred whenever anything changed behind a maximized window, also in
-    // one that is hidden entirely. So Darkly asks for blur behind the title bar only once
+    // one that is hidden entirely. So Vitro asks for blur behind the title bar only once
     // it is told that this effect does the borders, see tellDecoration(). Each of them is
     // blurred from what is behind that border alone, the way KWin's effect blurs a title bar
     // from what is behind that. Other blur effects are left to do the borders on their own.
@@ -1732,12 +1732,12 @@ void main()
             RunningKWin::self().setArea(item.get(), area);
         }
 
-        // Has Darkly's decoration ask for blur behind the borders of a maximized window, or not
+        // Has Vitro's decoration ask for blur behind the borders of a maximized window, or not
         // when that is done here. One that does not know of this goes on asking for it.
         static void tellDecoration(EffectWindow *window, bool blursBorders)
         {
             if (KDecoration3::Decoration *decoration = window->decoration()) {
-                decoration->setProperty("darklyBordersBlurred", blursBorders);
+                decoration->setProperty("vitroBordersBlurred", blursBorders);
             }
         }
 
@@ -1942,9 +1942,9 @@ void main()
         }
 
         // Has the corners of what is blurred behind the decoration cut, unless the
-        // window looks maximized: that is when Darkly squares its corners.
+        // window looks maximized: that is when Vitro squares its corners.
         //
-        // What Darkly asks to have blurred is its title bar, and it says what shape that
+        // What Vitro asks to have blurred is its title bar, and it says what shape that
         // has. An opaque one asks for nothing, and then there is nothing to cut either,
         // unless an effect is set to blur all of a window whatever is asked for: the
         // corners of the window itself are cut out of that.
@@ -3408,7 +3408,7 @@ void main()
         //
         // The decoration paints its borders around the contents rect and nothing
         // in it, and the content is what the application last drew. They do not
-        // always agree: Darkly's borders are other ones for a maximized window,
+        // always agree: Vitro's borders are other ones for a maximized window,
         // and they change when KWin applies the maximized state, while the
         // application still has the buffer it drew for the borders before. Until
         // it has drawn one for the new borders, a frame or two, the content is
@@ -3540,12 +3540,12 @@ void main()
         }
 
         // Lines along the top and the bottom edge of the content, like the one that
-        // Darkly has along the bottom edge of its floating title bar: just inside
+        // Vitro has along the bottom edge of its floating title bar: just inside
         // the edge, following the rounded corners until they run out at the sides,
         // in the colours that it says, as it does whether there are any. The one at the
         // top looks like the title bar's highlight if that has one.
         //
-        // Darkly cannot paint them itself. KWin only has a decoration paint the
+        // Vitro cannot paint them itself. KWin only has a decoration paint the
         // borders around the content, and puts them behind it. So these are items
         // in front of the content, which screenshots have as well.
         struct ContentLines {
@@ -3561,7 +3561,7 @@ void main()
         };
 
         // One end of a line: a corner of the content, in physical pixels. Made the
-        // way Darkly makes its own line, as what is left of a rounded rectangle
+        // way Vitro makes its own line, as what is left of a rounded rectangle
         // once the same one, moved by the thickness of the line, is taken out.
         static QImage contentLineEnd(int radius, int thickness, bool left, bool top, const QColor &color)
         {

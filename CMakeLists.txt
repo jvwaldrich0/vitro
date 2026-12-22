@@ -5,7 +5,7 @@ file(READ "${CMAKE_SOURCE_DIR}/VERSION" VER_RAW)
 string(STRIP ${VER_RAW} VER)
 
 project(
-    darkly
+    vitro
     DESCRIPTION "A modern style for qt applications."
     VERSION ${VER}
 )
@@ -40,7 +40,7 @@ include(KDEGitCommitHooks)
 include(GtkUpdateIconCache)
 
 option(FOR_FLATPAK "Build Lightly for Flatpak" OFF)
-option(BUILD_QT5 "Build with QT5" ON)
+option(BUILD_QT5 "Build with QT5" OFF)
 option(BUILD_QT6 "Build with QT6" ON)
 
 set(QT_NO_CREATE_VERSIONLESS_TARGETS ON)
@@ -54,7 +54,7 @@ function(build_qt5)
     set(QT_MAJOR_VERSION 5)
     include(KDEInstallDirs5)
     include(KDECMakeSettings)
-    option(WITH_DECORATIONS "Build Darkly window decorations for KWin" ON)
+    option(WITH_DECORATIONS "Build Vitro window decorations for KWin" ON)
 
     find_package(Qt5 ${QT5_MIN_VERSION} REQUIRED CONFIG COMPONENTS Widgets DBus)
     find_package(KF5 ${KF5_MIN_VERSION} REQUIRED COMPONENTS
@@ -85,13 +85,13 @@ function(build_qt5)
             TYPE OPTIONAL
             PURPOSE "Required to use KStyle convenience functionalities in style")
 
-    set(DARKLY_HAVE_KSTYLE ${KF5FrameworkIntegration_FOUND})
-    set(DARKLY_HAVE_QTQUICK ${Qt5Quick_FOUND})
+    set(VITRO_HAVE_KSTYLE ${KF5FrameworkIntegration_FOUND})
+    set(VITRO_HAVE_QTQUICK ${Qt5Quick_FOUND})
 
 
     #add_subdirectory(colors)
     add_subdirectory(kstyle kstyle5)
-    add_subdirectory(libdarklycommon libdarklycommon5)
+    add_subdirectory(libvitrocommon libvitrocommon5)
     #add_subdirectory(misc)
     unset(QUERY_EXECUTABLE CACHE)
 endfunction()
@@ -105,7 +105,7 @@ function(build_qt6)
     include(KDEInstallDirs6)
     include(KDECMakeSettings)
 
-    option(WITH_DECORATIONS "Build Darkly window decorations for KWin" ON)
+    option(WITH_DECORATIONS "Build Vitro window decorations for KWin" ON)
 
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED CONFIG COMPONENTS Widgets DBus)
     find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
@@ -137,8 +137,8 @@ function(build_qt6)
             TYPE OPTIONAL
             PURPOSE "Required to use KStyle convenience functionalities in style")
 
-    set(DARKLY_HAVE_KSTYLE ${KF6FrameworkIntegration_FOUND})
-    set(DARKLY_HAVE_QTQUICK ${Qt6Quick_FOUND})
+    set(VITRO_HAVE_KSTYLE ${KF6FrameworkIntegration_FOUND})
+    set(VITRO_HAVE_QTQUICK ${Qt6Quick_FOUND})
 
 
     add_library(Qt::Core ALIAS Qt6::Core)
@@ -151,7 +151,7 @@ function(build_qt6)
 
     #add_subdirectory(colors)
     add_subdirectory(kstyle kstyle6)
-    add_subdirectory(libdarklycommon libdarklycommon6)
+    add_subdirectory(libvitrocommon libvitrocommon6)
     add_subdirectory(${CMAKE_SOURCE_DIR}/desktoptheme ${CMAKE_BINARY_DIR}/desktoptheme_build)
     #add_subdirectory(misc)
 
@@ -176,28 +176,33 @@ function(build_qt6)
         endif()
     endif()
 
+    option(BUILD_GALLERY "Build the offscreen widget gallery" OFF)
+    if(BUILD_GALLERY)
+        add_subdirectory(gallery)
+    endif()
+
     ki18n_install(po)
 
     # create a Config.cmake and a ConfigVersion.cmake file and install them
     include(ECMSetupVersion)
-    ecm_setup_version(${PROJECT_VERSION} VARIABLE_PREFIX DARKLY
-                    PACKAGE_VERSION_FILE "${CMAKE_CURRENT_BINARY_DIR}/DarklyConfigVersion.cmake"
-                    VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/kstyle6/config/darklystyleversion.h"
+    ecm_setup_version(${PROJECT_VERSION} VARIABLE_PREFIX VITRO
+                    PACKAGE_VERSION_FILE "${CMAKE_CURRENT_BINARY_DIR}/VitroConfigVersion.cmake"
+                    VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/kstyle6/config/vitrostyleversion.h"
     )
 
 
 
-    set(CMAKECONFIG_INSTALL_DIR "${KDE_INSTALL_CMAKEPACKAGEDIR}/Darkly")
+    set(CMAKECONFIG_INSTALL_DIR "${KDE_INSTALL_CMAKEPACKAGEDIR}/Vitro")
 
     if (NOT FOR_FLATPAK)
-        configure_package_config_file("${CMAKE_CURRENT_SOURCE_DIR}/DarklyConfig.cmake.in"
-                                        "${CMAKE_CURRENT_BINARY_DIR}/DarklyConfig.cmake"
+        configure_package_config_file("${CMAKE_CURRENT_SOURCE_DIR}/VitroConfig.cmake.in"
+                                        "${CMAKE_CURRENT_BINARY_DIR}/VitroConfig.cmake"
                                         PATH_VARS KDE_INSTALL_FULL_DATADIR
                                         INSTALL_DESTINATION  ${CMAKECONFIG_INSTALL_DIR}
                                     )
 
-        install(FILES  "${CMAKE_CURRENT_BINARY_DIR}/DarklyConfig.cmake"
-                        "${CMAKE_CURRENT_BINARY_DIR}/DarklyConfigVersion.cmake"
+        install(FILES  "${CMAKE_CURRENT_BINARY_DIR}/VitroConfig.cmake"
+                        "${CMAKE_CURRENT_BINARY_DIR}/VitroConfigVersion.cmake"
                     DESTINATION "${CMAKECONFIG_INSTALL_DIR}"
                     COMPONENT Devel
                 )

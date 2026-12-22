@@ -1,5 +1,5 @@
 //////////////////////////////////////////////////////////////////////////////
-// darklyanimationconfigitem.h
+// vitroanimationconfigitem.h
 // animation configuration item
 // -------------------
 //
@@ -35,16 +35,16 @@
 //__________________________________________
 int main(int argc, char *argv[])
 {
-    KLocalizedString::setApplicationDomain("darkly_style_config");
+    KLocalizedString::setApplicationDomain("vitro_style_config");
 
     QApplication app( argc, argv );
-    app.setApplicationName(i18n("Darkly Settings"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("darkly-settings")));
+    app.setApplicationName(i18n("Vitro Settings"));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("vitro-settings")));
 
     KCMultiDialog dialog;
-    dialog.setWindowTitle(i18n("Darkly Settings"));
-    dialog.addModule(KPluginMetaData(QStringLiteral("kstyle_config/darklystyleconfig")));
-    dialog.addModule(KPluginMetaData(QStringLiteral("org.kde.kdecoration3.kcm/kcm_darklydecoration.so")));
+    dialog.setWindowTitle(i18n("Vitro Settings"));
+    dialog.addModule(KPluginMetaData(QStringLiteral("kstyle_config/vitrostyleconfig")));
+    dialog.addModule(KPluginMetaData(QStringLiteral("org.kde.kdecoration3.kcm/kcm_vitrodecoration.so")));
     dialog.show();
 
     foreach( auto child, dialog.findChildren<QAbstractScrollArea*>() )

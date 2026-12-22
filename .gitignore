@@ -1,5 +1,3 @@
-.vscode/
 build/
-.clang-format
-
-result*
+__pycache__/
+.vscode/
