@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Use Vitro outside the Qt style too: Plasma theme, title bars, GTK colors and Konsole.
+# install.sh calls it. The settings it replaces are kept and put back by --remove.
+# usage: desktop.sh dark|light|--remove
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+data=${XDG_DATA_HOME:-$HOME/.local/share}; config=${XDG_CONFIG_HOME:-$HOME/.config}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vitro/desktop
+get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
+put() { if [[ $4 ]]; then kwriteconfig6 --file "$1" --group "$2" --key "$3" "$4"; else kwriteconfig6 --file "$1" --group "$2" --key "$3" --delete; fi; }
+# set a key, keeping the first value found; "=" marks the end so an empty value survives
+swap() { [[ -f $state/$1 ]] || printf '%s\n%s\n%s\n%s=\n' "$2" "$3" "$4" "$(get "$2" "$3" "$4")" > "$state/$1"; put "$2" "$3" "$4" "$5"; }
+restore() { # name, value prefix that is still ours
+    [[ -f $state/$1 ]] || return 0
+    { read -r file; read -r group; read -r key; IFS= read -r old; } < "$state/$1"
+    if [[ $(get "$file" "$group" "$key") == $2 ]]; then put "$file" "$group" "$key" "${old%=}"; fi
+}
+bus() { timeout 5 qdbus6 "$@" 2> /dev/null || true; }
+plasma_theme() { plasma-apply-desktoptheme "$1" > /dev/null 2>&1 || true; }
+deco=org.kde.kdecoration2
+
+if [[ ${1:-} == --remove ]]; then
+    [[ -d $state ]] || exit 0
+    if [[ $(get plasmarc Theme name) == vitro ]]; then plasma_theme "$(< "$state/plasma")"; fi
+    if [[ $(get kwinrc $deco theme) == __aurorae__svg__Vitro* ]]; then
+        restore deco-left XIA; restore deco-size None; restore deco-auto false; restore deco-right ''; restore deco-library org.kde.kwin.aurorae.v2; restore deco-theme '__aurorae__svg__Vitro*'
+        bus org.kde.KWin /KWin reconfigure
+    fi
+    if [[ -f $state/gtk3 && $(bus org.kde.GtkConfig /GtkConfig gtkTheme) == adw-gtk3* ]]; then bus org.kde.GtkConfig /GtkConfig setGtkTheme "$(< "$state/gtk3")"; fi
+    for v in 3 4; do
+        rm -f "$config/gtk-$v.0/vitro.css"
+        [[ ! -f $config/gtk-$v.0/gtk.css ]] || sed -i "/^@import 'vitro.css';$/d" "$config/gtk-$v.0/gtk.css"
+    done
+    restore konsole 'Vitro*'
+    rm -rf "$data/plasma/desktoptheme/vitro" "$data"/aurorae/themes/Vitro{Dark,Light} "$data"/konsole/Vitro{Dark,Light}.colorscheme "$state"
+    exit
+fi
+
+case ${1:-} in dark) mode=Dark gtk=adw-gtk3-dark ;; light) mode=Light gtk=adw-gtk3 ;; *) echo "usage: $0 dark|light|--remove" >&2; exit 2 ;; esac
+mkdir -p "$state"
+
+rm -rf "$data/plasma/desktoptheme/vitro" "$data"/aurorae/themes/Vitro{Dark,Light}
+PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/theme.py" "$data/plasma/desktoptheme/vitro"
+PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/decoration.py" "$data/aurorae/themes"
+rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/plasma_theme_vitro*
+now=$(get plasmarc Theme name)
+[[ -f $state/plasma ]] || echo "${now:-default}" > "$state/plasma"
+plasma_theme vitro
+
+swap deco-library kwinrc $deco library org.kde.kwin.aurorae.v2
+swap deco-theme kwinrc $deco theme "__aurorae__svg__Vitro$mode"
+swap deco-left kwinrc $deco ButtonsOnLeft XIA
+swap deco-size kwinrc $deco BorderSize None
+swap deco-auto kwinrc $deco BorderSizeAuto false
+# an empty list, not a missing key: that would bring the default buttons back
+[[ -f $state/deco-right ]] || printf '%s\n%s\n%s\n%s=\n' kwinrc $deco ButtonsOnRight "$(get kwinrc $deco ButtonsOnRight)" > "$state/deco-right"
+kwriteconfig6 --file kwinrc --group $deco --key ButtonsOnRight ''
+bus org.kde.KWin /KWin reconfigure
+
+for v in 3 4; do
+    install -Dm644 "$here/gtk/vitro.css" "$config/gtk-$v.0/vitro.css"
+    css=$config/gtk-$v.0/gtk.css
+    [[ -s $css && $(tail -c1 "$css") ]] && echo >> "$css"
+    # imports only count before any other rule
+    grep -qs "^@import 'vitro.css';" "$css" || { [[ -f $css ]] || echo "@import 'colors.css';" > "$css"; sed -i "0,/^@import 'colors.css';/s//&\n@import 'vitro.css';/" "$css"; }
+done
+if [[ -d /usr/share/themes/$gtk || -d $data/themes/$gtk || -d $HOME/.themes/$gtk ]]; then
+    [[ -f $state/gtk3 ]] || bus org.kde.GtkConfig /GtkConfig gtkTheme > "$state/gtk3"
+    bus org.kde.GtkConfig /GtkConfig setGtkTheme "$gtk"
+else
+    echo "GTK 3 apps keep their theme: install adw-gtk3 to match them too"
+fi
+
+install -Dm644 -t "$data/konsole" "$here"/konsole/Vitro{Dark,Light}.colorscheme
+profile=$data/konsole/$(get konsolerc 'Desktop Entry' DefaultProfile)
+if [[ -f $profile ]]; then swap konsole "$profile" Appearance ColorScheme "Vitro$mode"
+else echo "Konsole has no profile of its own: pick Vitro $mode in its appearance settings"; fi

@@ -18,6 +18,7 @@ Vitro restyles your Qt apps as dark or light glass, with a window format of its 
 - **A glass sidebar**, translucent over KWin's blur and tinted so a bright wallpaper doesn't turn it grey.
 - **A calmer Dolphin**: no striped rows, discreet focus and hover, a full-width footer, accent-coloured icons in Places.
 - **Two color schemes**, Vitro Dark (layered graphite) and Vitro Light.
+- **The rest of the desktop**: a Plasma theme for popups and panels, title bars for every other app, GTK 3 and GTK 4 colors, and Konsole schemes.
 - **An icon theme builder** with solid glyphs and flat blue folders (see [Icons](#icons)).
 
 It was made to sit next to [Dynamic Island](https://github.com/jvwaldrich0/dynamic-island) and shares its accent colours.
@@ -25,6 +26,8 @@ It was made to sit next to [Dynamic Island](https://github.com/jvwaldrich0/dynam
 <div align="center">
 <img src="docs/settings-dark.webp" alt="System Settings with Vitro Dark" width="49%">
 <img src="docs/settings-light.webp" alt="System Settings with Vitro Light" width="49%">
+<img src="docs/plasma-dark.webp" alt="The Plasma calendar and panel with Vitro" width="49%">
+<img src="docs/gtk-dark.webp" alt="Thunar, a GTK 3 app, with the Vitro title bar and colors" width="49%">
 </div>
 
 ## Status
@@ -34,7 +37,7 @@ Early, and developed on one machine: Arch Linux, Plasma 6.7, Qt 6.12, X11 at 125
 Known issues:
 
 - In Vitro Light, the selected item in Dolphin's Places has dark text on blue.
-- Popups of the Plasma shell and GTK apps follow their own themes, not Vitro.
+- In Vitro Light, some GTK 3 apps show pale icons in their sidebars.
 
 ## Install
 
@@ -55,7 +58,9 @@ cd vitro
 ./install.sh --dark    # or --light, or no option to keep your colors
 ```
 
-Reopen your apps to see it. `./install.sh --remove` goes back to the style and colors you had.
+Reopen your apps to see it. `--dark` and `--light` also switch the Plasma theme, title bars, GTK colors and the color scheme of your Konsole profile. `./install.sh --remove` puts back what you had.
+
+GTK 3 apps need [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) installed. Without it they keep their theme.
 
 For the glass, keep the **Blur** desktop effect on. Sidebar opacity and the other options are in System Settings, under the application style's settings.
 
@@ -65,9 +70,9 @@ To try it on one app without installing, after a build:
 ./try.sh dark dolphin
 ```
 
-### Window decoration
+### Decoration plugin
 
-The tree also has a window decoration and a floating title bar effect. They compile, but `install.sh` leaves them out and they haven't been tested.
+The title bars are SVG themes for KWin's Aurorae. The tree also has a compiled window decoration and a floating title bar effect. They compile, but `install.sh` leaves them out and they haven't been tested.
 
 ## Icons
 

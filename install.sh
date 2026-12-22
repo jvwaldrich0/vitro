@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Install Vitro for the current user and make it the application style, or undo it.
 # Nothing is written outside the home directory; open apps keep their style until reopened.
-# --dark and --light also switch to the Vitro colors.
+# --dark and --light also switch the colors, Plasma theme, title bars, GTK and Konsole.
 # usage: install.sh [--dark|--light|--remove]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); build=$here/build
@@ -12,6 +12,7 @@ scheme=${backup}-scheme; accent=${backup}-accent
 get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
 
 if [[ ${1:-} == --remove ]]; then
+    "$here/desktop.sh" --remove
     # only undo settings that are still ours
     if [[ -f $backup ]]; then
         { read -r style; read -r bar; } < "$backup"
@@ -59,5 +60,6 @@ if [[ $colors ]]; then
     # applying the scheme already in use does nothing, even if its file changed
     [[ $now != "$colors" ]] || plasma-apply-colorscheme BreezeDark > /dev/null
     plasma-apply-colorscheme "$colors" > /dev/null
+    "$here/desktop.sh" "${1#--}"
 fi
 echo "Vitro installed. Reopen your apps to see it; undo with $0 --remove"
