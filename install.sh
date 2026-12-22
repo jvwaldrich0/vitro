@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); build=$here/build
 plugins=$HOME/.local/lib/plugins; data=${XDG_DATA_HOME:-$HOME/.local/share}
 config=${XDG_CONFIG_HOME:-$HOME/.config}; backup=${XDG_STATE_HOME:-$HOME/.local/state}/vitro/previous
-scheme=${backup}-scheme
+scheme=${backup}-scheme; accent=${backup}-accent
 get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
 
 if [[ ${1:-} == --remove ]]; then
@@ -22,10 +22,11 @@ if [[ ${1:-} == --remove ]]; then
         fi
     fi
     if [[ -f $scheme && $(get kdeglobals General ColorScheme) == Vitro* ]]; then
+        [[ ! -f $accent ]] || kwriteconfig6 --file kdeglobals --group General --key AccentColor "$(< "$accent")"
         plasma-apply-colorscheme "$(< "$scheme")" > /dev/null
     fi
     rm -f "$plugins/styles/vitro6.so" "$plugins/kstyle_config/vitrostyleconfig.so" "$data/kstyle/themes/vitro.themerc" \
-        "$data"/color-schemes/Vitro{Dark,Light}.colors "$backup" "$scheme"
+        "$data"/color-schemes/Vitro{Dark,Light}.colors "$backup" "$scheme" "$accent"
     echo "Vitro removed. Reopen your apps."
     exit
 fi
@@ -49,6 +50,12 @@ case ${1:-} in --dark) colors=VitroDark ;; --light) colors=VitroLight ;; *) colo
 if [[ $colors ]]; then
     now=$(get kdeglobals General ColorScheme)
     [[ $now == Vitro* ]] || { mkdir -p "$(dirname "$scheme")"; echo "${now:-BreezeLight}" > "$scheme"; }
+    # a custom accent color would replace the blue of the scheme, and dull it
+    custom=$(get kdeglobals General AccentColor)
+    if [[ $custom ]]; then
+        mkdir -p "$(dirname "$accent")"; echo "$custom" > "$accent"
+        kwriteconfig6 --file kdeglobals --group General --key AccentColor --delete
+    fi
     # applying the scheme already in use does nothing, even if its file changed
     [[ $now != "$colors" ]] || plasma-apply-colorscheme BreezeDark > /dev/null
     plasma-apply-colorscheme "$colors" > /dev/null
