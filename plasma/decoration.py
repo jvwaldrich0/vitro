@@ -5,14 +5,22 @@
 Same buttons, height and corners as the style draws (see vitrounifiedwindow.cpp). The bar
 follows the color scheme; Aurorae can't do that for the title text, hence two themes.
 
-usage: decoration.py <aurorae themes dir>
+On X11 Aurorae enlarges the sizes in the rc file with the font DPI, but draws the frame at
+the size it has in the SVG. So the frame is written at that scale, and the rc file is not.
+
+usage: decoration.py <aurorae themes dir> [scale]
 """
 import json, sys
 from pathlib import Path
 
 from svg import Svg, paint
 
-PAD, R, BAR, C = 30, 12, 34, 16                 # shadow, corner radius, height, stretched middle
+SHADOW, EDGE, TITLE = 32, 7, 20                 # 32 stays whole at 125%, 150% and 175%
+SCALE = float(sys.argv[2]) if len(sys.argv) > 2 else 1
+scaled = lambda size: int(size * SCALE + 0.5)
+PAD, R = scaled(SHADOW), scaled(12)             # shadow, corner radius
+BAR = 2 * scaled(EDGE) + scaled(TITLE)          # height; Aurorae rounds each part on its own
+C = 16                                          # stretched middle
 SIDE = PAD + R
 BUTTON, GAP, LEFT = 13, 8, 18
 COLORS = {'close': '#ff5f57', 'minimize': '#febc2e', 'maximize': '#28c840', 'restore': '#28c840'}
@@ -97,19 +105,19 @@ ButtonHeight={BUTTON}
 ButtonSpacing={GAP}
 ButtonMarginTop=4
 ButtonMarginTopMaximized=4
-PaddingTop={PAD}
-PaddingBottom={PAD}
-PaddingLeft={PAD}
-PaddingRight={PAD}
-TitleEdgeTop=7
-TitleEdgeBottom=7
+PaddingTop={SHADOW}
+PaddingBottom={SHADOW}
+PaddingLeft={SHADOW}
+PaddingRight={SHADOW}
+TitleEdgeTop={EDGE}
+TitleEdgeBottom={EDGE}
 TitleEdgeLeft={LEFT}
 TitleEdgeRight={LEFT}
-TitleEdgeTopMaximized=7
-TitleEdgeBottomMaximized=7
+TitleEdgeTopMaximized={EDGE}
+TitleEdgeBottomMaximized={EDGE}
 TitleEdgeLeftMaximized={LEFT}
 TitleEdgeRightMaximized={LEFT}
-TitleHeight={BAR - 14}
+TitleHeight={TITLE}
 ''')
     (out / 'metadata.json').write_text(json.dumps({'KPackageStructure': 'KWin/Aurorae', 'KPlugin': {
         'Id': name, 'Name': name.replace('Vitro', 'Vitro '), 'Description': 'Title bar that matches the unified window of Vitro',

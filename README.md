@@ -58,7 +58,7 @@ cd vitro
 ./install.sh --dark    # or --light, or no option to keep your colors
 ```
 
-Reopen your apps to see it. `--dark` and `--light` also switch the Plasma theme, title bars, GTK colors and the color scheme of your Konsole profile. `./install.sh --remove` puts back what you had.
+Reopen your apps to see it. `--dark` and `--light` also switch the Plasma theme, title bars, GTK colors and the color scheme of your Konsole profile. `./install.sh --remove` puts back what you had. On X11 the title bars are drawn for the display scale in use, so run it again after changing the scale.
 
 GTK 3 apps need [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) installed. Without it they keep their theme.
 

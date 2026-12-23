@@ -42,13 +42,21 @@ mkdir -p "$state"
 
 rm -rf "$data/plasma/desktoptheme/vitro" "$data"/aurorae/themes/Vitro{Dark,Light}
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/theme.py" "$data/plasma/desktoptheme/vitro"
-PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/decoration.py" "$data/aurorae/themes"
+# the title bars are drawn for one scale on X11: run this again after changing it
+dpi=; [[ ${XDG_SESSION_TYPE:-} != x11 ]] || dpi=$(xrdb -query 2> /dev/null | awk '$1 == "Xft.dpi:" { print $2 }') || dpi=
+PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/decoration.py" "$data/aurorae/themes" "$(awk -v dpi="${dpi:-96}" 'BEGIN { print dpi / 96 }')"
 rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/plasma_theme_vitro*
 now=$(get plasmarc Theme name)
 [[ -f $state/plasma ]] || echo "${now:-default}" > "$state/plasma"
 plasma_theme vitro
 
 swap deco-library kwinrc $deco library org.kde.kwin.aurorae.v2
+# KWin keeps the sizes of the theme in use, even if its files changed: leave it for a moment
+if [[ $(get kwinrc $deco theme) == "__aurorae__svg__Vitro$mode" ]]; then
+    [[ $mode == Dark ]] && other=Light || other=Dark
+    kwriteconfig6 --file kwinrc --group $deco --key theme "__aurorae__svg__Vitro$other"
+    bus org.kde.KWin /KWin reconfigure; sleep 1
+fi
 swap deco-theme kwinrc $deco theme "__aurorae__svg__Vitro$mode"
 swap deco-left kwinrc $deco ButtonsOnLeft XIA
 swap deco-size kwinrc $deco BorderSize None
