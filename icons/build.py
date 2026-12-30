@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Vitro icon theme on top of Glyph.
 
-Made to sit next to the Dynamic Island: solid one-color glyphs, without outlines,
+Made to sit next to Waldrich Island: solid one-color glyphs, without outlines,
 frames or second tones, and flat folders and file types with the same symbols and the
 island's system colors. Everything else (apps, logos) is inherited from the base theme.
 

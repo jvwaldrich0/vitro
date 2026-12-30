@@ -21,7 +21,7 @@ Vitro restyles your Qt apps as dark or light glass, with a window format of its 
 - **The rest of the desktop**: a Plasma theme for popups and panels, title bars for every other app, GTK 3 and GTK 4 colors, and Konsole schemes.
 - **An icon theme builder** with solid glyphs and flat blue folders (see [Icons](#icons)).
 
-It was made to sit next to [Dynamic Island](https://github.com/jvwaldrich0/dynamic-island) and shares its accent colours.
+It was made to sit next to [Waldrich Island](https://github.com/jvwaldrich0/waldrich-island) and shares its accent colours.
 
 <div align="center">
 <img src="docs/settings-dark.webp" alt="System Settings with Vitro Dark" width="49%">
