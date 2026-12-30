@@ -2,23 +2,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Use Vitro outside the Qt style too: Plasma theme, title bars, GTK colors and Konsole.
 # install.sh calls it. The settings it replaces are kept and put back by --remove.
-# usage: desktop.sh dark|light|--remove
+# usage: desktop.sh dark|light|--remove, or desktop.sh scheme <color scheme>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 data=${XDG_DATA_HOME:-$HOME/.local/share}; config=${XDG_CONFIG_HOME:-$HOME/.config}
-state=${XDG_STATE_HOME:-$HOME/.local/state}/vitro/desktop
-get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
+installed=${XDG_STATE_HOME:-$HOME/.local/state}/vitro/desktop
+state=${VITRO_DESKTOP_STATE:-$installed} # waldrich-look keeps its own
+get() { kreadconfig6 --file "$1" --group "$2" --key "$3" "${@:4}"; }
 put() { if [[ $4 ]]; then kwriteconfig6 --file "$1" --group "$2" --key "$3" "$4"; else kwriteconfig6 --file "$1" --group "$2" --key "$3" --delete; fi; }
-# set a key, keeping the first value found; "=" marks the end so an empty value survives
-swap() { [[ -f $state/$1 ]] || printf '%s\n%s\n%s\n%s=\n' "$2" "$3" "$4" "$(get "$2" "$3" "$4")" > "$state/$1"; put "$2" "$3" "$4" "$5"; }
+# keep the first value found; "=" marks the end, and "==" is a key that was there but empty
+keep() { [[ -f $state/$1 ]] || printf '%s\n%s\n%s\n%s=\n' "$2" "$3" "$4" "$(v=$(get "$2" "$3" "$4" --default absent); case $v in absent) ;; '') echo = ;; *) echo "$v" ;; esac)" > "$state/$1"; }
+swap() { keep "$1" "$2" "$3" "$4"; put "$2" "$3" "$4" "$5"; }
 restore() { # name, value prefix that is still ours
     [[ -f $state/$1 ]] || return 0
     { read -r file; read -r group; read -r key; IFS= read -r old; } < "$state/$1"
-    if [[ $(get "$file" "$group" "$key") == $2 ]]; then put "$file" "$group" "$key" "${old%=}"; fi
+    [[ $(get "$file" "$group" "$key") == $2 ]] || return 0
+    if [[ $old == == ]]; then kwriteconfig6 --file "$file" --group "$group" --key "$key" ''; else put "$file" "$group" "$key" "${old%=}"; fi
 }
 bus() { timeout 5 qdbus6 "$@" 2> /dev/null || true; }
 plasma_theme() { plasma-apply-desktoptheme "$1" > /dev/null 2>&1 || true; }
 deco=org.kde.kdecoration2
+
+if [[ ${1:-} == scheme ]]; then
+    # a custom accent color would replace the blue of the scheme, and dull it
+    [[ -z $(get kdeglobals General AccentColor) ]] || kwriteconfig6 --file kdeglobals --group General --key AccentColor --delete
+    # applying the scheme already in use does nothing, even if its file changed
+    [[ $(get kdeglobals General ColorScheme) != "$2" ]] || plasma-apply-colorscheme BreezeDark > /dev/null
+    plasma-apply-colorscheme "$2" > /dev/null
+    exit
+fi
 
 if [[ ${1:-} == --remove ]]; then
     [[ -d $state ]] || exit 0
@@ -28,11 +40,13 @@ if [[ ${1:-} == --remove ]]; then
         bus org.kde.KWin /KWin reconfigure
     fi
     if [[ -f $state/gtk3 && $(bus org.kde.GtkConfig /GtkConfig gtkTheme) == adw-gtk3* ]]; then bus org.kde.GtkConfig /GtkConfig setGtkTheme "$(< "$state/gtk3")"; fi
+    restore konsole 'Vitro*'
+    # install.sh still uses the files: only the settings were waldrich-look's
+    if [[ $state != "$installed" && -d $installed ]]; then rm -rf "$state"; exit; fi
     for v in 3 4; do
         rm -f "$config/gtk-$v.0/vitro.css"
         [[ ! -f $config/gtk-$v.0/gtk.css ]] || sed -i "/^@import 'vitro.css';$/d" "$config/gtk-$v.0/gtk.css"
     done
-    restore konsole 'Vitro*'
     rm -rf "$data/plasma/desktoptheme/vitro" "$data"/aurorae/themes/Vitro{Dark,Light} "$data"/konsole/Vitro{Dark,Light}.colorscheme "$state"
     exit
 fi
@@ -51,6 +65,7 @@ now=$(get plasmarc Theme name)
 plasma_theme vitro
 
 swap deco-library kwinrc $deco library org.kde.kwin.aurorae.v2
+keep deco-theme kwinrc $deco theme
 # KWin keeps the sizes of the theme in use, even if its files changed: leave it for a moment
 if [[ $(get kwinrc $deco theme) == "__aurorae__svg__Vitro$mode" ]]; then
     [[ $mode == Dark ]] && other=Light || other=Dark
@@ -62,7 +77,7 @@ swap deco-left kwinrc $deco ButtonsOnLeft XIA
 swap deco-size kwinrc $deco BorderSize None
 swap deco-auto kwinrc $deco BorderSizeAuto false
 # an empty list, not a missing key: that would bring the default buttons back
-[[ -f $state/deco-right ]] || printf '%s\n%s\n%s\n%s=\n' kwinrc $deco ButtonsOnRight "$(get kwinrc $deco ButtonsOnRight)" > "$state/deco-right"
+keep deco-right kwinrc $deco ButtonsOnRight
 kwriteconfig6 --file kwinrc --group $deco --key ButtonsOnRight ''
 bus org.kde.KWin /KWin reconfigure
 

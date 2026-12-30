@@ -12,6 +12,7 @@ scheme=${backup}-scheme; accent=${backup}-accent
 get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
 
 if [[ ${1:-} == --remove ]]; then
+    "$here/waldrich-look" undo || true
     "$here/desktop.sh" --remove
     # only undo settings that are still ours
     if [[ -f $backup ]]; then
@@ -27,7 +28,8 @@ if [[ ${1:-} == --remove ]]; then
         plasma-apply-colorscheme "$(< "$scheme")" > /dev/null
     fi
     rm -f "$plugins/styles/vitro6.so" "$plugins/kstyle_config/vitrostyleconfig.so" "$data/kstyle/themes/vitro.themerc" \
-        "$data"/color-schemes/Vitro{Dark,Light}.colors "$backup" "$scheme" "$accent"
+        "$data"/color-schemes/Vitro{Dark,Light}.colors "$backup" "$scheme" "$accent" "$HOME/.local/bin/waldrich-look"
+    rm -rf "$data/vitro"
     echo "Vitro removed. Reopen your apps."
     exit
 fi
@@ -45,21 +47,24 @@ install -Dm755 "$build/bin/vitro6.so" "$plugins/styles/vitro6.so"
 install -Dm755 "$build/bin/kstyle_config/vitrostyleconfig.so" "$plugins/kstyle_config/vitrostyleconfig.so"
 install -Dm644 "$here/kstyle/vitro.themerc" "$data/kstyle/themes/vitro.themerc"
 install -Dm644 -t "$data/color-schemes" "$here"/colors/Vitro{Dark,Light}.colors
+# waldrich-look, and what it needs from here
+install -Dm755 "$here/waldrich-look" "$HOME/.local/bin/waldrich-look"
+rm -rf "$data/vitro"
+(cd "$here" && install -Dm644 -t "$data/vitro" VERSION && for d in colors gtk konsole plasma; do install -Dm644 -t "$data/vitro/$d" "$d"/*.*; done)
+install -m755 "$here/desktop.sh" "$data/vitro/desktop.sh"
 kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle Vitro
 kwriteconfig6 --file dolphinrc --group General --key ShowStatusBar FullWidth
 case ${1:-} in --dark) colors=VitroDark ;; --light) colors=VitroLight ;; *) colors= ;; esac
-if [[ $colors ]]; then
+if [[ $colors && -f $config/waldrich/appearance.json ]]; then
+    # the colors belong to waldrich-look: change them there, then refresh the themes
+    "$here/waldrich-look" set "mode=${1#--}"
+    "$here/waldrich-look" apply
+elif [[ $colors ]]; then
     now=$(get kdeglobals General ColorScheme)
     [[ $now == Vitro* ]] || { mkdir -p "$(dirname "$scheme")"; echo "${now:-BreezeLight}" > "$scheme"; }
-    # a custom accent color would replace the blue of the scheme, and dull it
     custom=$(get kdeglobals General AccentColor)
-    if [[ $custom ]]; then
-        mkdir -p "$(dirname "$accent")"; echo "$custom" > "$accent"
-        kwriteconfig6 --file kdeglobals --group General --key AccentColor --delete
-    fi
-    # applying the scheme already in use does nothing, even if its file changed
-    [[ $now != "$colors" ]] || plasma-apply-colorscheme BreezeDark > /dev/null
-    plasma-apply-colorscheme "$colors" > /dev/null
+    if [[ $custom ]]; then mkdir -p "$(dirname "$accent")"; echo "$custom" > "$accent"; fi
+    "$here/desktop.sh" scheme "$colors"
     "$here/desktop.sh" "${1#--}"
 fi
 echo "Vitro installed. Reopen your apps to see it; undo with $0 --remove"

@@ -509,6 +509,9 @@ private:
     //*@name windeco colors
     //@{
     QColor _activeTitleBarColor;
+
+    //* border strength of the color scheme, higher in the high contrast ones
+    qreal _frameContrast = 0;
     QColor _activeTitleBarTextColor;
     QColor _inactiveTitleBarColor;
     QColor _inactiveTitleBarTextColor;

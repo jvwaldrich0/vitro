@@ -62,6 +62,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
+#include <QQuickWidget>
 #include <QRadioButton>
 #include <QScopedValueRollback>
 #include <QScrollBar>
@@ -70,13 +71,13 @@
 #include <QSurfaceFormat>
 #include <QTableView>
 #include <QTextEdit>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolBox>
 #include <QToolButton>
 #include <QTreeView>
 #include <QWidgetAction>
 #include <QWindow>
-#include <QQuickWidget>
 
 #if VITRO_HAVE_QTQUICK
 #include <QQuickWindow>
@@ -2507,7 +2508,24 @@ bool Style::eventFilterCommandLinkButton(QCommandLinkButton *button, QEvent *eve
 void Style::configurationChanged()
 {
     // reload configuration
+    const auto padding = [] {
+        return QList<int>{StyleConfigData::buttonHeight(), StyleConfigData::menuItemHeight(), StyleConfigData::tabsHeight()};
+    };
+    const auto oldPadding = padding();
     loadConfiguration();
+
+    // widgets keep their size hints until told that the style changed
+    if (padding() != oldPadding) {
+        QTimer::singleShot(0, this, [] {
+            const auto widgets = QApplication::allWidgets();
+            for (const QPointer<QWidget> widget : QList<QPointer<QWidget>>(widgets.begin(), widgets.end())) {
+                if (widget) {
+                    QEvent event(QEvent::StyleChange);
+                    QCoreApplication::sendEvent(widget, &event);
+                }
+            }
+        });
+    }
 }
 
 //____________________________________________________________________

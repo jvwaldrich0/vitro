@@ -106,6 +106,10 @@ void Helper::loadConfig()
     _viewNegativeTextBrush = KStatefulBrush(KColorScheme::View, KColorScheme::NegativeText);
     _windowAlternateBackgroundBrush = KStatefulBrush(KColorScheme::Window, KColorScheme::AlternateBackground);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    _frameContrast = KColorScheme::frameContrast();
+#endif
+
     const QPalette palette(QApplication::palette());
 
     KConfig config(qApp->property("KDE_COLOR_SCHEME_PATH").toString(), KConfig::SimpleConfig);
@@ -124,7 +128,7 @@ void Helper::loadConfig()
 //____________________________________________________________________
 QColor Helper::frameOutlineColor(const QPalette &palette, bool mouseOver, bool hasFocus, qreal opacity, AnimationMode mode) const
 {
-    QColor outline(KColorUtils::mix(palette.color(QPalette::Window), palette.color(QPalette::WindowText), 0.25));
+    QColor outline(KColorUtils::mix(palette.color(QPalette::Window), palette.color(QPalette::WindowText), qMax(0.25, _frameContrast)));
     // QColor outline( palette.color( QPalette::QPalette::AlternateBase ) );
 
     // focus takes precedence over hover
@@ -227,7 +231,7 @@ QColor Helper::arrowColor(const QPalette &palette, bool mouseOver, bool hasFocus
 //____________________________________________________________________
 QColor Helper::buttonOutlineColor(const QPalette &palette, bool mouseOver, bool hasFocus, qreal opacity, AnimationMode mode) const
 {
-    QColor outline(KColorUtils::mix(palette.color(QPalette::Button), palette.color(QPalette::ButtonText), 0.3));
+    QColor outline(KColorUtils::mix(palette.color(QPalette::Button), palette.color(QPalette::ButtonText), qMax(0.3, _frameContrast)));
     if (mode == AnimationHover) {
         if (hasFocus) {
             const QColor focus(buttonFocusOutlineColor(palette));
