@@ -40,7 +40,7 @@ if [[ ${1:-} == --remove ]]; then
         bus org.kde.KWin /KWin reconfigure
     fi
     if [[ -f $state/gtk3 && $(bus org.kde.GtkConfig /GtkConfig gtkTheme) == adw-gtk3* ]]; then bus org.kde.GtkConfig /GtkConfig setGtkTheme "$(< "$state/gtk3")"; fi
-    restore konsole 'Vitro*'
+    restore konsole "$(cat "$state/konsole-set" 2> /dev/null || echo 'Vitro*')"
     # install.sh still uses the files: only the settings were waldrich-look's
     if [[ $state != "$installed" && -d $installed ]]; then rm -rf "$state"; exit; fi
     for v in 3 4; do
@@ -97,5 +97,10 @@ fi
 
 install -Dm644 -t "$data/konsole" "$here"/konsole/Vitro{Dark,Light}.colorscheme
 profile=$data/konsole/$(get konsolerc 'Desktop Entry' DefaultProfile)
-if [[ -f $profile ]]; then swap konsole "$profile" Appearance ColorScheme "Vitro$mode"
+if [[ -f $profile ]]; then
+    konsole=Vitro$mode
+    # vitro-themes has glass versions: stay on glass when the other one is there
+    if [[ $(get "$profile" Appearance ColorScheme) == Vitro*Glass && -f $data/konsole/${konsole}Glass.colorscheme ]]; then konsole+=Glass; fi
+    swap konsole "$profile" Appearance ColorScheme "$konsole"
+    echo "$konsole" > "$state/konsole-set" # so --remove can tell a scheme picked by hand
 else echo "Konsole has no profile of its own: pick Vitro $mode in its appearance settings"; fi

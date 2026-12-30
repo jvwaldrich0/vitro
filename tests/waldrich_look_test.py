@@ -183,6 +183,39 @@ class Test(unittest.TestCase):
         self.assertEqual(self.read("org.kde.kdecoration2", "theme", "kwinrc"), "Other")
         self.assertIsNone(self.read("General", "fixed"))
 
+    def konsole(self, scheme=None):
+        profile = self.root / "data/konsole/me.profile"
+        if scheme:
+            profile.parent.mkdir(exist_ok=True)
+            profile.write_text(f"[Appearance]\nColorScheme={scheme}\n")
+            self.write("Desktop Entry", "DefaultProfile", "me.profile", "konsolerc")
+        return look.ini(profile)["Appearance"]["ColorScheme"]
+
+    def test_konsole_keeps_its_glass(self):
+        self.konsole("VitroDarkGlass")
+        for mode in ("Dark", "Light"):
+            (self.root / f"data/konsole/Vitro{mode}Glass.colorscheme").touch()
+        self.look("set", "mode=dark")
+        self.assertEqual(self.konsole(), "VitroDarkGlass")
+        self.look("set", "mode=light")
+        self.assertEqual(self.konsole(), "VitroLightGlass")
+        self.look("undo")
+        self.assertEqual(self.konsole(), "VitroDarkGlass")
+        # without the light glass, the plain scheme
+        (self.root / "data/konsole/VitroLightGlass.colorscheme").unlink()
+        self.look("set", "mode=light")
+        self.assertEqual(self.konsole(), "VitroLight")
+        self.look("undo")
+        self.assertEqual(self.konsole(), "VitroDarkGlass")
+
+    def test_undo_leaves_a_konsole_scheme_picked_by_hand(self):
+        self.konsole("Mine")
+        self.look("set", "mode=light")
+        self.assertEqual(self.konsole(), "VitroLight")
+        self.konsole("VitroDarkGlass")
+        self.look("undo")
+        self.assertEqual(self.konsole(), "VitroDarkGlass")
+
     def test_undo_restores_a_system_default(self):
         (self.root / "system").mkdir()
         (self.root / "system/kdeglobals").write_text("[General]\nfixed=Mono,9\n")
