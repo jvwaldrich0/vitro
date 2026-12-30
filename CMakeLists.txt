@@ -224,6 +224,11 @@ if (NOT FOR_FLATPAK)
     build_colors()
 endif()
 
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME waldrich_look_test COMMAND Python3::Interpreter -B "${CMAKE_SOURCE_DIR}/tests/waldrich_look_test.py" -v)
+endif()
+
 # add clang-format target for all our real source files
 file(GLOB_RECURSE ALL_CLANG_FORMAT_SOURCE_FILES *.cpp *.h)
 kde_clang_format(${ALL_CLANG_FORMAT_SOURCE_FILES})

@@ -1,0 +1,591 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""One definition of how the desktop looks, applied live through the settings apps already follow.
+
+The definition is ~/.config/waldrich/appearance.json. Nothing changes before the first
+set, apply or theme use; the values found then are kept, and undo puts them back.
+"""
+import argparse, contextlib, fcntl, json, os, re, subprocess, sys, tempfile
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "waldrich"
+LOOK = CONFIG / "waldrich/appearance.json"
+THEMES = CONFIG / "waldrich/themes"
+PREVIOUS = STATE / "appearance-previous.json"
+# next to this file in the source tree, in the data folder once installed
+FILES = Path(__file__).resolve().parent
+if not (FILES / "desktop.sh").is_file():
+    FILES = DATA / "vitro"
+
+VERSION = 1
+# accent, text on it, accent as text: the same values as vitro-themes
+ACCENTS = {
+    "Blue": dict(dark=("#0a84ff", "#ffffff", "#5aa9ff"), light=("#007aff", "#ffffff", "#0062cc")),
+    "Claude": dict(dark=("#d97757", "#1d1d1f", "#e8957a"), light=("#d97757", "#1d1d1f", "#a34a2a")),
+    "Purple": dict(dark=("#bf5af2", "#1d1d1f", "#d08cf6"), light=("#8e35b8", "#ffffff", "#8e35b8")),
+    "Green": dict(dark=("#30d158", "#1d1d1f", "#34d15c"), light=("#1d7a37", "#ffffff", "#1d7a37")),
+    "Graphite": dict(dark=("#98989d", "#1d1d1f", "#b8b8bd"), light=("#5c5c61", "#ffffff", "#48484c")),
+}
+SIZES = {"textSize": (80, 200), "interfaceSize": (80, 150)}  # percent
+SWITCHES = ("reducedMotion", "highContrast")
+KEYS = ("mode", "accent", *SIZES, *SWITCHES)
+
+
+class Refused(Exception):
+    pass
+
+
+# --- the definition
+
+def check(look, where):
+    """Return look with canonical values, or refuse it. Unknown keys are kept."""
+    if not isinstance(look, dict):
+        raise Refused(f"{where}: expected a JSON object")
+    look = dict(look)
+    version = look.setdefault("version", VERSION)
+    if type(version) is not int or version < 1:
+        raise Refused(f"{where}: version must be a whole number")
+    if version > VERSION:
+        raise Refused(f"{where}: version {version} is newer than this waldrich-look ({VERSION})")
+    if "mode" in look and look["mode"] not in ("dark", "light"):
+        raise Refused(f"{where}: mode must be dark or light, not {look['mode']!r}")
+    if "accent" in look:
+        accent = str(look["accent"])
+        named = {name.lower(): name for name in ACCENTS}.get(accent.lower())
+        if not named and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+            raise Refused(f"{where}: accent must be {', '.join(ACCENTS)} or #rrggbb, not {accent!r}")
+        look["accent"] = named or accent.lower()
+    for key, (low, high) in SIZES.items():
+        if key in look and (type(look[key]) is not int or not low <= look[key] <= high):
+            raise Refused(f"{where}: {key} must be a whole percentage from {low} to {high}, not {look[key]!r}")
+    for key in SWITCHES:
+        if key in look and type(look[key]) is not bool:
+            raise Refused(f"{where}: {key} must be true or false, not {look[key]!r}")
+    return look
+
+
+def load(path):
+    try:
+        return check(json.loads(path.read_text()), path)
+    except (ValueError, RecursionError) as error:
+        raise Refused(f"{path}: not valid JSON ({error})") from None
+
+
+def current():
+    """The definition in use; what it leaves out, or all of it before first use, follows the desktop."""
+    window = get(("kdeglobals", "Colors:Window", "BackgroundNormal"))
+    look = {"version": VERSION, "mode": "dark" if luminance(from_kde(window)) < 0.2 else "light", "accent": "Blue",
+            "textSize": 100, "interfaceSize": 100, "reducedMotion": is_zero(get(ANIMATION)), "highContrast": False}
+    return look | load(LOOK) if LOOK.exists() else look
+
+
+def parse(pairs):
+    values = {}
+    for pair in pairs:
+        key, equals, value = pair.partition("=")
+        if not equals or key not in KEYS:
+            raise Refused(f"{pair}: use key=value with one of {', '.join(KEYS)}")
+        if key in SIZES and re.fullmatch(r"[0-9]{1,4}%?", value):
+            value = int(value.rstrip("%"))
+        elif key in SWITCHES:
+            value = {"true": True, "on": True, "false": False, "off": False}.get(value.lower(), value)
+        values[key] = value
+    values = check(values, "set")
+    del values["version"]
+    return values
+
+
+def theme_path(name):
+    if not re.fullmatch(r"\w[\w .-]{0,63}", name):
+        raise Refused(f"{name!r}: a theme name has letters, digits, spaces, dots and dashes")
+    return THEMES / f"{name}.json"
+
+
+# --- files, settings and signals
+
+dry = False
+failed = False
+
+
+def say(*words):
+    if dry:
+        print("would", *words)
+    return dry
+
+
+def write(path, text):
+    """Replace a file in one step, so nobody reads half of it."""
+    if dry and path == PREVIOUS or say("write", path):
+        return
+    path = Path(os.path.realpath(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+    except BaseException:
+        os.unlink(temp)
+        raise
+
+
+def write_json(path, value):
+    write(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+def run(*command, env=None, quiet=False):
+    global failed
+    if say("run", *command):
+        return
+    try:
+        done = subprocess.run([str(c) for c in command], env=env and os.environ | env, text=True, timeout=120,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        problem = done.stderr.strip() or f"exit code {done.returncode}" if done.returncode else ""
+    except (OSError, subprocess.TimeoutExpired) as error:
+        problem = str(error)
+    if problem and not quiet:
+        failed = True
+        print(f"waldrich-look: {Path(str(command[0])).name}: {problem}", file=sys.stderr)
+
+
+def signal(path, member, *args):
+    run("dbus-send", "--session", "--type=signal", path, member, *args, quiet=True)
+
+
+def ini(path):
+    groups, group = {}, None
+    with contextlib.suppress(OSError):
+        for line in path.read_text(errors="replace").splitlines():
+            if line.startswith("["):
+                group = groups.setdefault(line.strip()[1:-1], {})
+            elif group is not None and "=" in line and "[$d]" not in line and not line.startswith("#"):
+                key, value = line.split("=", 1)
+                group[key.split("[$")[0].strip()] = value.strip()
+    return groups
+
+
+def where(key):
+    file, group, name = key
+    return ["--file", file, *(word for g in group.split("][") for word in ("--group", g)), "--key", name]
+
+
+def get(key):
+    """The value in effect, from the user's file or the system's."""
+    try:
+        return subprocess.run(["kreadconfig6", *where(key)], capture_output=True, text=True).stdout[:-1]
+    except OSError:
+        raise Refused("kreadconfig6 is missing: this needs KDE Plasma 6") from None
+
+
+def own(key):
+    """The value in the user's file, None when the key is absent."""
+    return get(key) if key[2] in ini(CONFIG / key[0]).get(key[1], {}) else None
+
+
+def put(key, value):
+    if value is None:
+        run("kwriteconfig6", *where(key), "--notify", "--delete")
+        # deleting also hides a system default: write that one out
+        for folder in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":"):
+            default = ini(Path(folder) / key[0]).get(key[1], {}).get(key[2])
+            if default:
+                return put(key, default)
+    else:
+        run("kwriteconfig6", *where(key), "--notify", "--", value)
+
+
+# --- colors
+
+def rgb(color):
+    return [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def to_kde(color):
+    return ",".join(map(str, rgb(color)))
+
+
+def from_kde(value):
+    try:
+        return "#" + "".join(f"{int(part):02x}" for part in value.split(",")[:3])
+    except ValueError:
+        return value if re.fullmatch(r"#[0-9a-fA-F]{6}", value) else "#ffffff"
+
+
+def mix(top, bottom, share):
+    return "#" + "".join(f"{round(a * share + b * (1 - share)):02x}" for a, b in zip(rgb(top), rgb(bottom)))
+
+
+def luminance(color):
+    parts = [c / 255 for c in rgb(color)]
+    parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def readable(color, toward, grounds, ratio):
+    """The color itself, or the closest step toward another one that reaches the ratio."""
+    steps = (mix(toward, color, step / 20) for step in range(21))
+    return next((c for c in steps if all(contrast(c, g) >= ratio for g in grounds)), toward)
+
+
+def scheme(look):
+    """Name and contents of the color scheme for a look, derived from VitroDark or VitroLight.
+
+    The accent is part of the scheme: Plasma's own AccentColor setting darkens it in selections.
+    """
+    mode, accent, high = look["mode"], look["accent"], look["highContrast"]
+    base = "Vitro" + mode.title()
+    groups = ini(FILES / f"colors/{base}.colors")
+    if not groups:
+        raise Refused(f"{FILES}/colors/{base}.colors is missing: run Vitro's install.sh again")
+    if accent == "Blue" and not high:
+        return base, groups
+    if accent in ACCENTS:
+        color, on, link = ACCENTS[accent][mode]
+    else:
+        on = max("#ffffff", "#1d1d1f", key=lambda text: contrast(text, accent))
+        color, link = accent, accent
+    if high:
+        # selections stand out from the window: light with black text, or dark with white
+        on, far = ("#000000", "#ffffff") if mode == "dark" else ("#ffffff", "#000000")
+        color = readable(color, far, [on], 7)
+    for name, group in groups.items():
+        if not name.startswith("Colors:"):
+            continue
+        if name == "Colors:Selection":
+            group.update(dict.fromkeys(("BackgroundNormal", "BackgroundAlternate"), to_kde(color)))
+            texts = [k for k in group if k.startswith("Foreground")] if high else ["ForegroundNormal", "ForegroundActive", "ForegroundLink", "ForegroundVisited"]
+            group.update(dict.fromkeys(texts, to_kde(on)))
+            if not high:
+                group["ForegroundInactive"] = to_kde(mix(on, color, 0.88))
+            group.update(dict.fromkeys(("DecorationFocus", "DecorationHover"), to_kde(on if high else color)))
+            continue
+        grounds = [from_kde(group[k]) for k in ("BackgroundNormal", "BackgroundAlternate")]
+        text = from_kde(group["ForegroundNormal"])
+        if high:
+            text = max("#ffffff", "#000000", key=lambda c: contrast(c, grounds[0]))
+            for key in [k for k in group if k.startswith("Foreground")]:
+                group[key] = to_kde(readable(from_kde(group[key]), text, grounds, 7))
+            group["ForegroundNormal"] = to_kde(text)
+        group["ForegroundLink"] = group["ForegroundActive"] = to_kde(readable(link, text, grounds, 7 if high else 4.5))
+        focus = readable(color, text, grounds, 4.5) if high else color
+        group.update(dict.fromkeys(("DecorationFocus", "DecorationHover"), to_kde(focus)))
+    if high:
+        groups["KDE"]["frameContrast"] = "0.5"  # borders; Plasma's default is 0.2
+        for state in ("active", "inactive"):
+            groups["WM"][f"{state}Foreground"] = groups["Colors:Window"]["ForegroundNormal"]
+    parts = [mode.title(), accent.lstrip("#"), *(["Contrast"] if high else [])]
+    name = f"{base}-{'-'.join(parts[1:])}"
+    groups["General"].update(ColorScheme=name, Name="Vitro " + " ".join(parts))
+    return name, groups
+
+
+SCHEME = ("kdeglobals", "General", "ColorScheme")
+ACCENT = ("kdeglobals", "General", "AccentColor")
+
+
+def is_color(group, key):
+    return (group.startswith(("Colors:", "ColorEffects:")) or group == "WM" and key.startswith(("active", "inactive")) and key != "activeFont"
+            or group == "KDE" and key in ("contrast", "frameContrast") or group == "General" and key in ("ColorScheme", "ColorSchemeHash"))
+
+
+def colors_in_use():
+    found = {}
+    for group, keys in ini(CONFIG / "kdeglobals").items():
+        kept = {k: v for k, v in keys.items() if is_color(group, k)}
+        if kept:
+            found[group] = kept
+    return found
+
+
+def scheme_file(name):
+    return DATA / f"color-schemes/{name}.colors"
+
+
+def apply_scheme(look, saved):
+    name, groups = scheme(look)
+    now, last = own(SCHEME), saved.get("scheme")
+    stale = last and last["new"]
+    if not last or now != stale:
+        last = {"old": get(SCHEME) or "BreezeLight", "colors": colors_in_use(), "accent": saved["keys"]["/".join(ACCENT)]["old"]}
+    saved["scheme"] = last | {"new": name}
+    write_json(PREVIOUS, saved)
+    text = "\n".join(f"[{group}]\n" + "".join(f"{k}={v}\n" for k, v in keys.items()) for group, keys in groups.items())
+    if not scheme_file(name).exists() or ini(scheme_file(name)) != groups:
+        write(scheme_file(name), text)
+    used = colors_in_use()
+    if now != name or any(used.get(g, {}).get(k) != v for g, keys in groups.items() for k, v in keys.items() if is_color(g, k)):
+        run(FILES / "desktop.sh", "scheme", name)
+    if stale != name:
+        drop_scheme(stale)
+
+
+def drop_scheme(name):
+    if name and "-" in name and scheme_file(name).exists() and not say("remove", scheme_file(name)):
+        scheme_file(name).unlink()
+
+
+def undo_scheme(saved):
+    last = saved.pop("scheme", None)
+    if not last:
+        return
+    if own(SCHEME) != last["new"]:  # changed by hand: not ours any more
+        drop_scheme(last["new"])
+        return
+    run("plasma-apply-colorscheme", last["old"], quiet=True)
+    # the old scheme may be gone, changed by hand or never set. With an accent the user chose
+    # since, the colors are meant to differ
+    if own(ACCENT) == last["accent"] and not dry:
+        old, now = last["colors"], colors_in_use()
+        changed = [(g, k) for g in old | now for k in old.get(g, {}) | now.get(g, {})
+                   if old.get(g, {}).get(k) != now.get(g, {}).get(k)]
+        for group, key in changed:
+            put(("kdeglobals", group, key), old.get(group, {}).get(key))
+        if changed:
+            signal("/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:0", "int32:0")
+    drop_scheme(last["new"])
+
+
+# --- the other settings
+
+ANIMATION = ("kdeglobals", "KDE", "AnimationDurationFactor")
+VITRO_ANIMATION = ("vitrorc", "Style", "AnimationsEnabled")
+WALLPAPER_ACCENT = ("kdeglobals", "General", "accentColorFromWallpaper")
+
+
+def is_zero(value):
+    try:
+        return float(value) == 0
+    except ValueError:
+        return False
+
+
+def scale_font(value, factor):
+    parts = value.split(",")
+    try:  # family, points, pixels, ...: one of the two sizes is -1
+        at = 1 if float(parts[1]) > 0 else 2
+        parts[at] = f"{round(float(parts[at]) * factor, 1):g}" if at == 1 else str(round(int(parts[at]) * factor))
+    except (IndexError, ValueError):
+        pass
+    return ",".join(parts)
+
+
+def padding(control):
+    """Scale the padding of a control so that the whole control, this high without it, grows by the factor."""
+    return lambda value, factor: str(max(0, round((control + int(value)) * factor) - control))
+
+
+# key: the size it follows, the value when unset, how it scales
+SCALED = {
+    ("kdeglobals", "General", "font"): ("textSize", "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("kdeglobals", "General", "fixed"): ("textSize", "Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("kdeglobals", "General", "smallestReadableFont"): ("textSize", "Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("kdeglobals", "General", "toolBarFont"): ("textSize", "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("kdeglobals", "General", "menuFont"): ("textSize", "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("kdeglobals", "WM", "activeFont"): ("textSize", "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1", scale_font),
+    ("vitrorc", "Common", "ButtonHeight"): ("interfaceSize", "3", padding(28)),
+    ("vitrorc", "Common", "MenuItemHeight"): ("interfaceSize", "4", padding(12)),
+    ("vitrorc", "Style", "TabsHeight"): ("interfaceSize", "0", padding(30)),
+}
+KEEP = object()  # the value the user had
+
+
+def wanted(key, look, record):
+    if not look:
+        return KEEP
+    if key == ACCENT:
+        return None
+    if key == WALLPAPER_ACCENT:  # it would set AccentColor again
+        return "false" if record["effective"] == "true" else KEEP
+    if key == ANIMATION:
+        return "0" if look["reducedMotion"] else "1" if is_zero(record["effective"]) else KEEP
+    if key == VITRO_ANIMATION:
+        return "false" if look["reducedMotion"] else KEEP
+    size, default, scale = SCALED[key]
+    if look[size] == 100:
+        return KEEP
+    try:
+        return scale(record["effective"] or default, look[size] / 100)
+    except ValueError:
+        return KEEP
+
+
+def apply_settings(look, saved):
+    """Bring every setting to what the look asks for; without a look, back to what it was.
+
+    A record holds the value found and the one written. When the setting no longer has the
+    value written, the user changed it by hand: that is then the value to keep.
+    """
+    changed, records = set(), saved["keys"]
+    for key in (ACCENT, WALLPAPER_ACCENT, ANIMATION, VITRO_ANIMATION, *SCALED):
+        name, now = "/".join(key), own(key)
+        record = records.get(name)
+        by_hand = record and now != record["new"]
+        if not record or by_hand:
+            value = now
+            if by_hand and now is not None and key in SCALED:
+                with contextlib.suppress(ValueError):  # the size chosen is the one on screen
+                    value = SCALED[key][2](now, 100 / record["percent"])
+            record = {"old": value, "effective": get(key) if value is None else value}
+        value = wanted(key, look, record)
+        if value is KEEP:
+            if name in records:
+                del records[name]
+                if not by_hand and now != record["old"]:
+                    put(key, record["old"])
+                    changed.add(key)
+            continue
+        records[name] = record | {"new": value, "percent": look[SCALED[key][0]] if key in SCALED else 100}
+        if now != value:
+            write_json(PREVIOUS, saved)
+            put(key, value)
+            changed.add(key)
+    if any(key[0] == "vitrorc" for key in changed):
+        signal("/VitroStyle", "org.kde.Vitro.Style.reparseConfiguration")
+    if any(SCALED.get(key, ("",))[0] == "textSize" for key in changed):
+        signal("/KDEPlatformTheme", "org.kde.KDEPlatformTheme.refreshFonts")
+        signal("/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:1", "int32:0")
+        run("dbus-send", "--session", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure", quiet=True)
+
+
+def desktop(*args):
+    # its own record of what it replaced: install.sh keeps another
+    run(FILES / "desktop.sh", *args, env={"VITRO_DESKTOP_STATE": str(STATE / "appearance-desktop")})
+
+
+def previous():
+    try:
+        return json.loads(PREVIOUS.read_text())
+    except FileNotFoundError:
+        return {"keys": {}}
+    except ValueError:
+        raise Refused(f"{PREVIOUS}: damaged, so the previous settings are unknown") from None
+
+
+def apply(look, everything=False):
+    saved = previous()
+    scheme(look)  # refuses before anything is written
+    write_json(PREVIOUS, saved)
+    write_json(LOOK, look)
+    apply_settings(look, saved)
+    apply_scheme(look, saved)
+    if everything or saved.get("desktop") != look["mode"]:
+        saved["desktop"] = look["mode"]
+        write_json(PREVIOUS, saved)
+        desktop(look["mode"])
+    write_json(PREVIOUS, saved)
+
+
+def undo():
+    saved = previous()
+    apply_settings(None, saved)
+    undo_scheme(saved)
+    if saved.pop("desktop", None):
+        desktop("--remove")
+    # without the file, followers go back to their own settings; keep a copy for the user
+    if LOOK.exists():
+        write(STATE / "appearance-undone.json", LOOK.read_text())
+        if not say("remove", LOOK):
+            LOOK.unlink()
+    if not say("remove", PREVIOUS):
+        PREVIOUS.unlink()
+
+
+# --- commands
+
+def show(as_json):
+    look = current()
+    if as_json:
+        groups = scheme(look)[1]
+        colors = {name: from_kde(groups[group][key]) for name, group, key in (
+            ("accent", "Colors:Selection", "BackgroundNormal"), ("onAccent", "Colors:Selection", "ForegroundNormal"),
+            ("link", "Colors:View", "ForegroundLink"))}
+        print(json.dumps(look | {"applied": LOOK.exists(), "colors": colors}, indent=2, ensure_ascii=False))
+        return
+    for key in KEYS:
+        value = look[key]
+        print(f"{key}={str(value).lower() if type(value) is bool else value}")
+    if not LOOK.exists():
+        print("(not applied: these are the starting values)")
+
+
+def theme(action, name):
+    if action == "list":
+        for path in sorted(THEMES.glob("*.json")):
+            print(path.stem)
+        return
+    path = theme_path(name)
+    if action == "save":
+        if path.exists():
+            raise Refused(f"theme {name} exists: delete it first")
+        write_json(path, current())
+    elif not path.exists():
+        raise Refused(f"no theme named {name}")
+    elif action == "delete":
+        path.unlink()
+    else:
+        apply(current() | load(path))
+
+
+@contextlib.contextmanager
+def lock():
+    if dry:
+        yield
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "appearance.lock", "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def main():
+    global dry
+    parser = argparse.ArgumentParser(prog="waldrich-look", description="Change how the desktop looks, live.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    option = argparse.ArgumentParser(add_help=False)
+    option.add_argument("--dry-run", action="store_true", help="only say what would change")
+    commands.add_parser("show", help="print the look").add_argument("--json", action="store_true", help="for other programs, with the accent as colors")
+    commands.add_parser("set", parents=[option], help=f"change and apply: {', '.join(KEYS)}").add_argument("pairs", nargs="+", metavar="key=value")
+    commands.add_parser("apply", parents=[option], help="apply the definition again, for example after editing it")
+    commands.add_parser("undo", parents=[option], help="go back to the settings from before the first use")
+    actions = commands.add_parser("theme", help="saved copies of the look").add_subparsers(dest="action", required=True)
+    actions.add_parser("list")
+    for action in ("save", "use", "delete"):
+        actions.add_parser(action, parents=[option] if action == "use" else []).add_argument("name")
+    args = parser.parse_args()
+    dry = getattr(args, "dry_run", False)
+    try:
+        if args.command == "show":
+            show(args.json)
+        elif args.command == "theme" and args.action != "use":
+            theme(args.action, getattr(args, "name", None))
+        elif args.command == "undo" and not PREVIOUS.exists():
+            print("Nothing to undo.")
+        else:
+            changes = parse(args.pairs) if args.command == "set" else {}
+            with lock():
+                if args.command == "set":
+                    apply(current() | changes)
+                elif args.command == "apply":
+                    apply(current(), everything=True)
+                elif args.command == "undo":
+                    undo()
+                else:
+                    theme("use", args.name)
+    except (Refused, OSError) as error:
+        sys.exit(f"waldrich-look: {error}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

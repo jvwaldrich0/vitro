@@ -60,6 +60,20 @@ cd vitro
 
 Reopen your apps to see it. `--dark` and `--light` also switch the Plasma theme, title bars, GTK colors and the color scheme of your Konsole profile. `./install.sh --remove` puts back what you had. On X11 the title bars are drawn for the display scale in use, so run it again after changing the scale.
 
+### Change the look
+
+`waldrich-look` changes the look while your apps run:
+
+```sh
+waldrich-look set mode=light accent=Purple textSize=115    # also "#rrggbb", interfaceSize, reducedMotion, highContrast
+waldrich-look theme save Evening                           # then: theme use Evening
+waldrich-look undo                                         # back to the settings from before the first use
+```
+
+- Nothing changes before the first `set`, `apply` or `theme use`; `--dry-run` shows what would. The first use applies the whole look, Vitro colors and desktop theme included.
+- `interfaceSize` changes the height of buttons, menu items and tabs in the Vitro style: live in Qt Widgets apps, after reopening in Qt Quick ones. Icons, Plasma and GTK apps keep their size, and the display scale is never touched.
+- Programs can follow the look: watch the folder `~/.config/waldrich` and, when `appearance.json` changes, run `waldrich-look show --json`. It has every setting, `applied`, and the accent as `colors`. The file is replaced in one step; `undo` removes it.
+
 GTK 3 apps need [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) installed. Without it they keep their theme.
 
 For the glass, keep the **Blur** desktop effect on. Sidebar opacity and the other options are in System Settings, under the application style's settings.
