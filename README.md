@@ -41,7 +41,7 @@ Known issues:
 
 ## Install
 
-You need CMake, Extra CMake Modules, a C++20 compiler, Gettext, Qt 6 and KDE Frameworks 6 (ColorScheme, Config, CoreAddons, FrameworkIntegration, GuiAddons, I18n, IconThemes, KCMUtils, Kirigami, WindowSystem) with their development files.
+You need CMake, Extra CMake Modules, a C++20 compiler, Gettext, Qt 6 and KDE Frameworks 6 (ColorScheme, Config, CoreAddons, FrameworkIntegration, GuiAddons, I18n, IconThemes, KCMUtils, Kirigami, WindowSystem) with their development files, plus libpng and libwebp for the wallpaper.
 
 Everything goes into your home directory, so Qt has to look for plugins there. Do this once, then log out and back in:
 
@@ -72,7 +72,7 @@ waldrich-look undo                                         # back to the setting
 
 - Nothing changes before the first `set`, `apply` or `theme use`; `--dry-run` shows what would. The first use applies the whole look, Vitro colors and desktop theme included.
 - `interfaceSize` changes the height of buttons, menu items and tabs in the Vitro style: live in Qt Widgets apps, after reopening in Qt Quick ones. Icons, Plasma and GTK apps keep their size, and the display scale is never touched.
-- `accent=wallpaper` takes the accent from the picture on the main screen, as Plasma sees it, and Blue when that is grey. It follows a new wallpaper after a few seconds, through a systemd user unit that exists only with this option on. A slideshow is followed only when you run `waldrich-look wallpaper`.
+- `accent=wallpaper` takes the accent from the picture on the main screen, as Plasma sees it, and Blue when that is grey. It follows a new wallpaper after a few seconds, through a systemd user unit that exists only with this option on. It also follows the slideshow of [Waldrich Collections](#wallpapers); Plasma's own slideshow is followed only when you run `waldrich-look wallpaper`.
 - Programs can follow the look: watch the folder `~/.config/waldrich` and, when `appearance.json` changes, run `waldrich-look show --json`. It has every setting, `applied`, and the accent as `colors`. The file is replaced in one step; `undo` removes it.
 
 GTK 3 apps need [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) installed. Without it they keep their theme.
@@ -84,6 +84,19 @@ To try it on one app without installing, after a build:
 ```sh
 ./try.sh dark dolphin
 ```
+
+### Wallpapers
+
+`install.sh` also adds a wallpaper type to Plasma, **Waldrich Collections**, and leaves the wallpaper you have. Choose it in *Desktop and Wallpaper*, for each screen; after an update, log in again to use the new version.
+
+- Add a folder and it becomes a collection, with the pictures in its subfolders. Files are never copied, moved or deleted, and removing a collection only takes it off the list. New and deleted files show up by themselves.
+- Show one picture, or a slideshow of a collection: in order or shuffled, with *Next Wallpaper* in the desktop's menu. Broken files are skipped.
+- Folders with thousands of pictures stay smooth: thumbnails are made only for what you look at and kept in the cache other KDE apps use.
+- Pictures are read in the background at the size of the screen. The fade is optional and off with reduced motion.
+
+Checked in a nested Plasma 6.8 Wayland session, with two screens and scales of 100%, 125% and 150%. Not checked in an X11 session or on the lock screen.
+
+It needs Qt 6.8 and KDE Frameworks 6.33; configure with `-DWITH_WALLPAPER=OFF` to leave it out.
 
 ### Decoration plugin
 
