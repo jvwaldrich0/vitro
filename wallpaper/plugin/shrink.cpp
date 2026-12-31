@@ -108,10 +108,19 @@ struct Png {
 
 QImage webp(const QString &path, QSize size)
 {
+    // not mapped: a file cut short meanwhile would take the whole program down
+    constexpr qint64 most = 64 << 20;
     QFile file(path);
-    const uchar *data = file.open(QIODevice::ReadOnly) ? file.map(0, file.size()) : nullptr;
+    if (!file.open(QIODevice::ReadOnly) || file.size() > most) {
+        return {};
+    }
+    const QByteArray bytes = file.read(file.size());
+    if (bytes.isEmpty() || bytes.size() != file.size()) {
+        return {};
+    }
+    const auto data = reinterpret_cast<const uint8_t *>(bytes.constData());
     WebPDecoderConfig config;
-    if (!data || !WebPInitDecoderConfig(&config) || WebPGetFeatures(data, file.size(), &config.input) != VP8_STATUS_OK || config.input.has_animation) {
+    if (!WebPInitDecoderConfig(&config) || WebPGetFeatures(data, bytes.size(), &config.input) != VP8_STATUS_OK || config.input.has_animation) {
         return {};
     }
     QImage image(size, QImage::Format_RGBA8888_Premultiplied);
@@ -121,7 +130,7 @@ QImage webp(const QString &path, QSize size)
     config.output.colorspace = MODE_rgbA;
     config.output.is_external_memory = 1;
     config.output.u.RGBA = {image.bits(), int(image.bytesPerLine()), size_t(image.sizeInBytes())};
-    return WebPDecode(data, file.size(), &config) == VP8_STATUS_OK ? image : QImage();
+    return WebPDecode(data, bytes.size(), &config) == VP8_STATUS_OK ? image : QImage();
 }
 }
 
