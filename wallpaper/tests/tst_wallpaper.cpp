@@ -135,7 +135,8 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(pictures.count(), 10, 10000);
         QCOMPARE(reset.count(), 0);
 
-        // the whole folder goes away, and comes back
+        // the whole folder goes away, and comes back; not while it is still looked at because the files are new
+        QTest::qWait(5000);
         const QString away = m_folder->path() + "-away"_L1;
         QVERIFY(QDir().rename(m_folder->path(), away));
         QTRY_COMPARE_WITH_TIMEOUT(pictures.count(), 0, 10000);

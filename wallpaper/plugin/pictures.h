@@ -30,6 +30,7 @@ private:
 
     QString m_folder;
     int m_request = 0;
+    bool m_there = false; // at the last look
     QFileSystemWatcher m_watcher;
     QTimer m_again;
 };

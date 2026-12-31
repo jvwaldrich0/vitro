@@ -18,7 +18,10 @@ Scanner::Scanner()
 {
     m_again.setSingleShot(true);
     connect(&m_again, &QTimer::timeout, this, &Scanner::rescan);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &folder) {
+        if (m_there && folder == QFileInfo(m_folder).path() && QFileInfo(m_folder).isDir()) {
+            return; // about something else next to it
+        }
         if (!m_again.isActive()) { // once a second while many files arrive
             m_again.start(1s);
         }
@@ -51,6 +54,10 @@ void Scanner::rescan()
         there = QFileInfo(there).path();
     }
     folders.append(there);
+    m_there = there == m_folder;
+    if (m_there && there != "/"_L1) {
+        folders.append(QFileInfo(there).path()); // a folder does not tell that it was renamed itself, the one around it does
+    }
 
     struct Entry {
         Picture picture;
@@ -63,7 +70,7 @@ void Scanner::rescan()
     std::vector<Entry> entries;
     qint64 newest = 0;
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    if (there == m_folder) {
+    if (m_there) {
         QDirIterator it(m_folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             if (m_request != wanted) {
