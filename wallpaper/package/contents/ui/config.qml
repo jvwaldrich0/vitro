@@ -26,6 +26,8 @@ ColumnLayout {
     property int cfg_FillModeDefault
     property alias cfg_Fade: fade.checked
     property bool cfg_FadeDefault
+    property alias cfg_PauseOnBattery: pauseOnBattery.checked
+    property bool cfg_PauseOnBatteryDefault
 
     readonly property string domain: "plasma_wallpaper_lu.waldrich.wallpaper"
 
@@ -60,7 +62,7 @@ ColumnLayout {
 
         QQC2.ComboBox {
             Kirigami.FormData.label: i18nd(root.domain, "Show:")
-            model: [i18nd(root.domain, "One picture"), i18nd(root.domain, "Slideshow of a collection")]
+            model: [i18nd(root.domain, "One picture or video"), i18nd(root.domain, "Slideshow of a collection")]
             currentIndex: root.cfg_Slideshow ? 1 : 0
             onActivated: index => {
                 root.cfg_Slideshow = index === 1;
@@ -100,6 +102,11 @@ ColumnLayout {
         QQC2.CheckBox {
             id: fade
             text: i18nd(root.domain, "Fade between pictures")
+        }
+        QQC2.CheckBox {
+            id: pauseOnBattery
+            visible: pictures.videos || !root.cfg_Slideshow && Renderer.isVideo(root.cfg_Picture)
+            text: i18nd(root.domain, "Pause videos on battery")
         }
     }
 
@@ -234,7 +241,7 @@ ColumnLayout {
                 Layout.margins: Kirigami.Units.smallSpacing
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 visible: grid.count > 0
-                text: i18ndp(root.domain, "%1 picture", "%1 pictures", grid.count)
+                text: i18ndp(root.domain, "%1 file", "%1 files", grid.count)
                 opacity: 0.7
             }
         }

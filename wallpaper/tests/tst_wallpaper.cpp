@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QImageReader>
+#include <QLibraryInfo>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -110,6 +111,19 @@ private Q_SLOTS:
         pictures.setFolder({});
         QCOMPARE(pictures.count(), 0);
         QVERIFY(!pictures.loading());
+    }
+
+    void listsVideosWhenTheyCanPlay()
+    {
+        draw(u"a.png"_s);
+        scribble(u"b.mp4"_s);
+        Pictures pictures;
+        pictures.setFolder(m_folder->path());
+        QTRY_VERIFY(!pictures.loading());
+        const bool possible = QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::QmlImportsPath) + "/QtMultimedia"_L1);
+        QCOMPARE(pictures.count(), possible ? 2 : 1);
+        QCOMPARE(pictures.videos(), possible);
+        QCOMPARE(pictures.index(0).data(Pictures::VideoRole).toBool(), false);
     }
 
     void noticesChanges()

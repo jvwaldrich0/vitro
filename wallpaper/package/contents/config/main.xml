@@ -32,6 +32,10 @@
       <label>Fade from one picture to the next</label>
       <default>true</default>
     </entry>
+    <entry name="PauseOnBattery" type="Bool">
+      <label>Videos do not play on battery</label>
+      <default>true</default>
+    </entry>
     <entry name="Slide" type="String">
       <label>Where the slideshow is</label>
       <default></default>

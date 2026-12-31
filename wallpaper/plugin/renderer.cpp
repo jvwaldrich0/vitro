@@ -44,8 +44,13 @@ public:
         const QStringList parts = m_id.split(u'/');
         if (!m_cancelled && parts.size() == 3 && !m_pixels.isEmpty()) {
             m_path = QString::fromUtf8(QByteArray::fromBase64(parts[2].toLatin1(), QByteArray::Base64UrlEncoding));
-            m_image = parts[0] == "thumbnail"_L1 ? Decode::thumbnail(m_path, parts[1].toLongLong(), m_pixels)
-                                                 : Decode::screen(m_path, m_pixels, Decode::Mode(parts[1].toInt()));
+            if (parts[0] == "screen"_L1) {
+                m_image = Decode::screen(m_path, m_pixels, Decode::Mode(parts[1].toInt()));
+            } else if (Decode::isVideo(m_path)) {
+                m_image = Decode::videoThumbnail(m_path, parts[1].toLongLong(), m_pixels, m_cancelled);
+            } else {
+                m_image = Decode::thumbnail(m_path, parts[1].toLongLong(), m_pixels);
+            }
         }
         Q_EMIT finished();
     }
@@ -107,6 +112,11 @@ QUrl Renderer::thumbnail(const QString &path, qint64 changed)
 QUrl Renderer::screen(const QString &path, int mode)
 {
     return source(u"screen"_s, mode, path);
+}
+
+bool Renderer::isVideo(const QString &path)
+{
+    return Decode::isVideo(path);
 }
 
 void Renderer::shown(const QString &path)

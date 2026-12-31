@@ -81,7 +81,7 @@ void Scanner::rescan()
                 if (!info.isSymLink() && folders.size() < watched) {
                     folders.append(info.filePath());
                 }
-            } else if (Decode::isPicture(info.fileName()) && info.size() > 0) {
+            } else if ((Decode::isPicture(info.fileName()) || Decode::isVideo(info.fileName())) && info.size() > 0) {
                 const qint64 changed = info.lastModified(QTimeZone::UTC).toSecsSinceEpoch();
                 newest = changed <= now ? qMax(newest, changed) : newest;
                 entries.push_back({{info.filePath(), changed}, collator.sortKey(info.filePath().sliced(m_folder.size()))});
@@ -209,6 +209,13 @@ int Pictures::indexOf(const QString &path) const
     return -1;
 }
 
+bool Pictures::videos() const
+{
+    return std::any_of(m_pictures.begin(), m_pictures.end(), [](const Picture &picture) {
+        return Decode::isVideo(picture.path);
+    });
+}
+
 int Pictures::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_pictures.size();
@@ -227,11 +234,13 @@ QVariant Pictures::data(const QModelIndex &index, int role) const
         return picture.path.sliced(picture.path.lastIndexOf(u'/') + 1);
     case ThumbnailRole:
         return Renderer::thumbnail(picture.path, picture.changed);
+    case VideoRole:
+        return Decode::isVideo(picture.path);
     }
     return {};
 }
 
 QHash<int, QByteArray> Pictures::roleNames() const
 {
-    return {{PathRole, "path"}, {NameRole, "name"}, {ThumbnailRole, "thumbnail"}};
+    return {{PathRole, "path"}, {NameRole, "name"}, {ThumbnailRole, "thumbnail"}, {VideoRole, "video"}};
 }

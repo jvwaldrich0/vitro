@@ -9,6 +9,7 @@ Item {
     required property string path
     required property string name
     required property url thumbnail
+    required property bool video
     property bool selectable
     property bool selected
     signal chosen
@@ -42,6 +43,15 @@ Item {
             sourceSize: Qt.size(parent.width, parent.height)
             asynchronous: true
             cache: false // the thumbnail cache on the disk is enough
+        }
+        Kirigami.Icon {
+            anchors { right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+            width: Kirigami.Units.iconSizes.small
+            height: width
+            visible: tile.video
+            source: "media-playback-start-symbolic"
+            color: "white"
+            isMask: true
         }
         Rectangle {
             anchors.fill: parent
