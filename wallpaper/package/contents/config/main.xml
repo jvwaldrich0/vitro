@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="Picture" type="String">
+      <label>Path of the picture, when it is not a slideshow</label>
+      <default></default>
+    </entry>
+    <entry name="Slideshow" type="Bool">
+      <label>Show the pictures of Folder one after the other</label>
+      <default>false</default>
+    </entry>
+    <entry name="Folder" type="String">
+      <label>Path of the folder for the slideshow</label>
+      <default></default>
+    </entry>
+    <entry name="Interval" type="Int">
+      <label>Seconds for each picture</label>
+      <default>1800</default>
+      <min>5</min>
+    </entry>
+    <entry name="Shuffle" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="FillMode" type="Int">
+      <label>0 fills the screen, 1 fits the whole picture, 2 centres it at its own size</label>
+      <default>0</default>
+    </entry>
+    <entry name="Fade" type="Bool">
+      <label>Fade from one picture to the next</label>
+      <default>true</default>
+    </entry>
+    <entry name="Slide" type="String">
+      <label>Where the slideshow is</label>
+      <default></default>
+    </entry>
+    <entry name="SlideSince" type="Double">
+      <label>When Slide came, in seconds since 1970</label>
+      <default>0</default>
+    </entry>
+  </group>
+</kcfg>

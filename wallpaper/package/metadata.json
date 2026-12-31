@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "João V. Waldrich" }],
+        "Description": "Pictures from your own folders, one or a slideshow",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "lu.waldrich.wallpaper",
+        "License": "GPL-3.0+",
+        "Name": "Waldrich Collections",
+        "Website": "https://github.com/jvwaldrich0/vitro"
+    }
+}

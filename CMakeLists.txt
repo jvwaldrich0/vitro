@@ -176,6 +176,11 @@ function(build_qt6)
         endif()
     endif()
 
+    option(WITH_WALLPAPER "Build the Plasma wallpaper" ON)
+    if(WITH_WALLPAPER AND NOT FOR_FLATPAK)
+        add_subdirectory(wallpaper)
+    endif()
+
     option(BUILD_GALLERY "Build the offscreen widget gallery" OFF)
     if(BUILD_GALLERY)
         add_subdirectory(gallery)

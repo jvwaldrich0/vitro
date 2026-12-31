@@ -8,6 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); build=$here/build
 plugins=$HOME/.local/lib/plugins; data=${XDG_DATA_HOME:-$HOME/.local/share}
 config=${XDG_CONFIG_HOME:-$HOME/.config}; backup=${XDG_STATE_HOME:-$HOME/.local/state}/vitro/previous
+qml=$HOME/.local/lib/qml/lu/waldrich/wallpaper; wallpaper=$data/plasma/wallpapers/lu.waldrich.wallpaper
 scheme=${backup}-scheme; accent=${backup}-accent
 get() { kreadconfig6 --file "$1" --group "$2" --key "$3"; }
 
@@ -29,7 +30,9 @@ if [[ ${1:-} == --remove ]]; then
     fi
     rm -f "$plugins/styles/vitro6.so" "$plugins/kstyle_config/vitrostyleconfig.so" "$data/kstyle/themes/vitro.themerc" \
         "$data"/color-schemes/Vitro{Dark,Light}.colors "$backup" "$scheme" "$accent" "$HOME/.local/bin/waldrich-look"
-    rm -rf "$data/vitro"
+    rm -rf "$data/vitro" "$qml" "$wallpaper"
+    ! grep -qs '^wallpaperplugin=lu.waldrich.wallpaper$' "$config/plasma-org.kde.plasma.desktop-appletsrc" ||
+        echo "A desktop still uses Waldrich Collections: choose another wallpaper type in its settings."
     echo "Vitro removed. Reopen your apps."
     exit
 fi
@@ -52,6 +55,14 @@ install -Dm755 "$here/waldrich-look" "$HOME/.local/bin/waldrich-look"
 rm -rf "$data/vitro"
 (cd "$here" && install -Dm644 -t "$data/vitro" VERSION && for d in colors gtk konsole plasma systemd; do install -Dm644 -t "$data/vitro/$d" "$d"/*.*; done)
 install -m755 "$here/desktop.sh" "$data/vitro/desktop.sh"
+if [[ -L $config/systemd/user/waldrich-look-wallpaper.path ]]; then # the accent follows the wallpaper: use the new unit
+    systemctl --user daemon-reload && systemctl --user restart waldrich-look-wallpaper.path || true
+fi
+# the wallpaper: one more type to choose from, the one in use stays
+install -Dm644 -t "$qml" "$build/qml/lu/waldrich/wallpaper"/{qmldir,libvitrowallpaperplugin.so}
+rm -rf "$wallpaper"
+mkdir -p "$wallpaper"
+cp -r "$here/wallpaper/package/." "$wallpaper"
 kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle Vitro
 kwriteconfig6 --file dolphinrc --group General --key ShowStatusBar FullWidth
 case ${1:-} in --dark) colors=VitroDark ;; --light) colors=VitroLight ;; *) colors= ;; esac
