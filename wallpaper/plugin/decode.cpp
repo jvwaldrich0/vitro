@@ -18,6 +18,40 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+/// A file that does not look like one: Qt maps TIFF files, and one cut short meanwhile would take the whole program down.
+class Plain : public QIODevice
+{
+public:
+    explicit Plain(const QString &path)
+        : m_file(path)
+    {
+        if (m_file.open(QIODevice::ReadOnly)) {
+            open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+        }
+    }
+    qint64 size() const override
+    {
+        return m_file.size();
+    }
+    bool seek(qint64 to) override
+    {
+        return QIODevice::seek(to) && m_file.seek(to);
+    }
+
+protected:
+    qint64 readData(char *data, qint64 most) override
+    {
+        return m_file.read(data, most);
+    }
+    qint64 writeData(const char *, qint64) override
+    {
+        return -1;
+    }
+
+private:
+    QFile m_file;
+};
+
 QRect middle(QSize inner, QSize outer)
 {
     return QRect(QPoint((outer.width() - inner.width()) / 2, (outer.height() - inner.height()) / 2), inner);
@@ -102,7 +136,8 @@ bool Decode::isPicture(const QString &name)
 
 QImage Decode::screen(const QString &path, QSize pixels, Mode mode)
 {
-    QImageReader reader(path);
+    Plain file(path);
+    QImageReader reader(&file);
     QImage image;
     if (mode == Fill) {
         image = read(reader, pixels, Qt::KeepAspectRatioByExpanding);
@@ -146,15 +181,16 @@ QImage Decode::thumbnail(const QString &path, qint64 changed, QSize pixels)
     }
     const QByteArray uri = QUrl::fromLocalFile(path).toEncoded();
     const QString name = QString::fromLatin1(QCryptographicHash::hash(uri, QCryptographicHash::Md5).toHex());
-    const QString file = cache + size->second + name + ".png"_L1;
+    const QString saveAs = cache + size->second + name + ".png"_L1;
 
-    if (QFileInfo::exists(file)) {
-        const QImage saved(file, "png");
+    if (QFileInfo::exists(saveAs)) {
+        const QImage saved(saveAs, "png");
         if (saved.text(u"Thumb::MTime"_s) == QString::number(changed) && saved.text(u"Thumb::URI"_s) == QLatin1StringView(uri)) {
             return tile(saved, pixels);
         }
     }
-    QImageReader reader(path);
+    Plain file(path);
+    QImageReader reader(&file);
     const QSize full = reader.size();
     const QSize box(size->first, size->first);
     const bool large = full.width() > box.width() || full.height() > box.height();
@@ -176,7 +212,7 @@ QImage Decode::thumbnail(const QString &path, qint64 changed, QSize pixels)
     }
     // a small picture is its own thumbnail
     if (large && !path.startsWith(cache)) {
-        save(file, image, QString::fromLatin1(uri), QString::number(changed), full);
+        save(saveAs, image, QString::fromLatin1(uri), QString::number(changed), full);
     }
     return tile(image, pixels);
 }

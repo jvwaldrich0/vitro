@@ -165,7 +165,7 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("name");
         QTest::addColumn<QSize>("size");
-        for (const char *format : {"png", "jpg", "bmp"}) {
+        for (const char *format : {"png", "jpg", "bmp", "tif"}) {
             const QString name = u"a."_s + QLatin1StringView(format);
             QTest::addRow("%s, larger and wider", format) << name << QSize(1600, 400);
             QTest::addRow("%s, larger and taller", format) << name << QSize(400, 1600);
