@@ -1,0 +1,9 @@
+[Unit]
+Description=Notice when the wallpaper changes, for an accent taken from it
+
+[Path]
+# where Plasma keeps the wallpaper, together with its panels and widgets
+PathChanged=%E/plasma-org.kde.plasma.desktop-appletsrc
+
+[Install]
+WantedBy=default.target

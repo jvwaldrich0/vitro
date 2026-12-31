@@ -50,7 +50,7 @@ install -Dm644 -t "$data/color-schemes" "$here"/colors/Vitro{Dark,Light}.colors
 # waldrich-look, and what it needs from here
 install -Dm755 "$here/waldrich-look" "$HOME/.local/bin/waldrich-look"
 rm -rf "$data/vitro"
-(cd "$here" && install -Dm644 -t "$data/vitro" VERSION && for d in colors gtk konsole plasma; do install -Dm644 -t "$data/vitro/$d" "$d"/*.*; done)
+(cd "$here" && install -Dm644 -t "$data/vitro" VERSION && for d in colors gtk konsole plasma systemd; do install -Dm644 -t "$data/vitro/$d" "$d"/*.*; done)
 install -m755 "$here/desktop.sh" "$data/vitro/desktop.sh"
 kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle Vitro
 kwriteconfig6 --file dolphinrc --group General --key ShowStatusBar FullWidth
