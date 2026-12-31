@@ -1,0 +1,10 @@
+[Unit]
+Description=Take the accent from the wallpaper
+# moving panels and widgets writes the same file, many times in a row
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# the new picture fades in
+ExecStartPre=sleep 2
+ExecStart=%h/.local/bin/waldrich-look wallpaper

@@ -5,7 +5,7 @@
 The definition is ~/.config/waldrich/appearance.json. Nothing changes before the first
 set, apply or theme use; the values found then are kept, and undo puts them back.
 """
-import argparse, contextlib, fcntl, json, os, re, subprocess, sys, tempfile
+import argparse, colorsys, contextlib, fcntl, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 HOME = Path.home()
@@ -55,9 +55,11 @@ def check(look, where):
     if "accent" in look:
         accent = str(look["accent"])
         named = {name.lower(): name for name in ACCENTS}.get(accent.lower())
-        if not named and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
-            raise Refused(f"{where}: accent must be {', '.join(ACCENTS)} or #rrggbb, not {accent!r}")
+        if not named and accent != "wallpaper" and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+            raise Refused(f"{where}: accent must be {', '.join(ACCENTS)}, wallpaper or #rrggbb, not {accent!r}")
         look["accent"] = named or accent.lower()
+    if not re.fullmatch(r"#[0-9a-f]{6}", str(look.get("wallpaperColor", "#000000"))):
+        raise Refused(f"{where}: wallpaperColor must be #rrggbb, not {look['wallpaperColor']!r}")
     for key, (low, high) in SIZES.items():
         if key in look and (type(look[key]) is not int or not low <= look[key] <= high):
             raise Refused(f"{where}: {key} must be a whole percentage from {low} to {high}, not {look[key]!r}")
@@ -238,6 +240,16 @@ def readable(color, toward, grounds, ratio):
     return next((c for c in steps if all(contrast(c, g) >= ratio for g in grounds)), toward)
 
 
+def vivid(color, mode, grounds):
+    """An accent with the hue of a color, seen well in the mode; Blue when the color is close to grey."""
+    if max(rgb(color)) - min(rgb(color)) < 30:
+        return "Blue"
+    hue, light, saturation = colorsys.rgb_to_hls(*(c / 255 for c in rgb(color)))
+    low, high, far = (0.5, 0.65, "#ffffff") if mode == "dark" else (0.35, 0.5, "#000000")
+    parts = colorsys.hls_to_rgb(hue, min(max(light, low), high), max(saturation, 0.7))
+    return readable("#" + "".join(f"{round(c * 255):02x}" for c in parts), far, grounds, 3)
+
+
 def scheme(look):
     """Name and contents of the color scheme for a look, derived from VitroDark or VitroLight.
 
@@ -248,6 +260,9 @@ def scheme(look):
     groups = ini(FILES / f"colors/{base}.colors")
     if not groups:
         raise Refused(f"{FILES}/colors/{base}.colors is missing: run Vitro's install.sh again")
+    if accent == "wallpaper":
+        grounds = [from_kde(groups[f"Colors:{name}"]["BackgroundNormal"]) for name in ("Window", "View")]
+        accent = vivid(look.get("wallpaperColor", "#000000"), mode, grounds)
     # a color picked by hand that is a named accent looks like it
     accent = next((name for name in ACCENTS if ACCENTS[name][mode][0] == accent), accent)
     if accent == "Blue" and not high:
@@ -466,6 +481,28 @@ def desktop(*args):
     run(FILES / "desktop.sh", *args, env={"VITRO_DESKTOP_STATE": str(STATE / "appearance-desktop")})
 
 
+def wallpaper_color():
+    """The color Plasma finds in the main screen's wallpaper, black for none. None when Plasma does not answer."""
+    with contextlib.suppress(OSError):  # asking does not make Plasma use it
+        answer = subprocess.run(["dbus-send", "--session", "--print-reply=literal", "--reply-timeout=5000", "--dest=org.kde.plasmashell",
+                                 "/PlasmaShell", "org.kde.PlasmaShell.color"], capture_output=True, text=True).stdout
+        if found := re.search(r"uint32 (\d+)", answer):
+            return f"#{int(found[1]) & 0xffffff:06x}"
+
+
+def follow_wallpaper(on):
+    """Let systemd, which runs anyway, watch the file Plasma keeps the wallpaper in."""
+    path, service = "waldrich-look-wallpaper.path", "waldrich-look-wallpaper.service"
+    if on == (CONFIG / "systemd/user" / path).is_symlink():
+        return
+    if on:
+        run("systemctl", "--user", "link", FILES / "systemd" / service)
+        run("systemctl", "--user", "enable", "--now", FILES / "systemd" / path)
+    else:
+        run("systemctl", "--user", "stop", path)  # disable --now fails for a service that never ran
+        run("systemctl", "--user", "disable", path, service)
+
+
 def previous():
     try:
         return json.loads(PREVIOUS.read_text())
@@ -477,6 +514,10 @@ def previous():
 
 def apply(look, everything=False):
     saved = previous()
+    if look["accent"] != "wallpaper":
+        look.pop("wallpaperColor", None)
+    elif everything or "wallpaperColor" not in look:
+        look |= {"wallpaperColor": wallpaper_color() or look.get("wallpaperColor", "#000000")}
     scheme(look)  # refuses before anything is written
     write_json(PREVIOUS, saved)
     write_json(LOOK, look)
@@ -486,6 +527,7 @@ def apply(look, everything=False):
         saved["desktop"] = look["mode"]
         write_json(PREVIOUS, saved)
         desktop(look["mode"])
+    follow_wallpaper(look["accent"] == "wallpaper")
     write_json(PREVIOUS, saved)
 
 
@@ -495,6 +537,7 @@ def undo():
     undo_scheme(saved)
     if saved.pop("desktop", None):
         desktop("--remove")
+    follow_wallpaper(False)
     # without the file, followers go back to their own settings; keep a copy for the user
     if LOOK.exists():
         write(STATE / "appearance-undone.json", LOOK.read_text())
@@ -531,7 +574,7 @@ def theme(action, name):
     if action == "save":
         if path.exists():
             raise Refused(f"theme {name} exists: delete it first")
-        write_json(path, current())
+        write_json(path, {key: value for key, value in current().items() if key != "wallpaperColor"})
     elif not path.exists():
         raise Refused(f"no theme named {name}")
     elif action == "delete":
@@ -561,6 +604,7 @@ def main():
     commands.add_parser("set", parents=[option], help=f"change and apply: {', '.join(KEYS)}").add_argument("pairs", nargs="+", metavar="key=value")
     commands.add_parser("apply", parents=[option], help="apply the definition again, for example after editing it")
     commands.add_parser("undo", parents=[option], help="go back to the settings from before the first use")
+    commands.add_parser("wallpaper", help="with accent=wallpaper, take the color again; runs by itself when the wallpaper changes")
     actions = commands.add_parser("theme", help="saved copies of the look").add_subparsers(dest="action", required=True)
     actions.add_parser("list")
     for action in ("save", "use", "delete"):
@@ -583,6 +627,11 @@ def main():
                     apply(current(), everything=True)
                 elif args.command == "undo":
                     undo()
+                elif args.command == "wallpaper":
+                    look = current()
+                    color = look["accent"] == "wallpaper" and wallpaper_color()
+                    if color and color != look.get("wallpaperColor"):
+                        apply(look | {"wallpaperColor": color})
                 else:
                     theme("use", args.name)
     except (Refused, OSError) as error:

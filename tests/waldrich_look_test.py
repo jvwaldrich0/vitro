@@ -37,7 +37,19 @@ path.write_text("".join(f"[{{g}}]\\n" + "".join(f"{{k}}={{v}}\\n" for k, v in ke
 STAND_INS = {
     "plasma-apply-colorscheme": COLORSCHEME,
     "plasma-apply-desktoptheme": '#!/bin/sh\nkwriteconfig6 --file plasmarc --group Theme --key name "$1"\n',
-    "dbus-send": '#!/bin/sh\necho "$@" >> "$HOME/signals"\n',
+    "dbus-send": """#!/bin/sh
+echo "$@" >> "$HOME/signals"
+case $* in *PlasmaShell.color) [ -f "$HOME/color" ] && echo "   uint32 $((0xff$(cat "$HOME/color")))" ;; esac
+""",
+    "systemctl": """#!/bin/sh
+echo "$@" >> "$HOME/systemctl"
+units=$XDG_CONFIG_HOME/systemd/user
+case $2 in
+    link) mkdir -p "$units"; ln -s "$3" "$units" ;;
+    enable) ln -s "$4" "$units" ;;
+    disable) rm "$units/$3" "$units/$4" ;;
+esac
+""",
     "qdbus6": "#!/bin/sh\n",
 }
 FONT = "Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
@@ -108,14 +120,14 @@ class Test(unittest.TestCase):
         self.assertEqual(before, after)
 
     def test_bad_values_are_refused(self):
-        for bad in ("mode=blue", "accent=Pink", "accent=#12", "textSize=20", "textSize=big", "interfaceSize=999", "highContrast=maybe", "version=1", "mode"):
+        for bad in ("mode=blue", "accent=Pink", "accent=#12", "wallpaperColor=#112233", "textSize=20", "textSize=big", "interfaceSize=999", "highContrast=maybe", "version=1", "mode"):
             self.assertIn("waldrich-look:", self.look("set", bad, code=1), bad)
         self.assertFalse((self.config / "waldrich").exists())
         self.look("set", "accent=claude", "textSize=110%")
         self.assertEqual((self.definition()["accent"], self.definition()["textSize"]), ("Claude", 110))
         path = self.config / "waldrich/appearance.json"
         settings = self.globals.read_bytes()
-        for text in ("{", "[]", '{"version": 2}', '{"textSize": true}', '{"mode": ["dark"]}'):
+        for text in ("{", "[]", '{"version": 2}', '{"textSize": true}', '{"wallpaperColor": "red"}', '{"mode": ["dark"]}'):
             path.write_text(text)
             self.assertIn("appearance.json", self.look("apply", code=1), text)
             self.assertEqual(path.read_text(), text)
@@ -270,6 +282,65 @@ class Test(unittest.TestCase):
         self.look("set", "mode=dark", "accent=#0A84FF")
         self.assertEqual(json.loads(self.look("show", "--json"))["colors"], {"accent": "#0a84ff", "onAccent": "#ffffff", "link": "#5aa9ff"})
         self.assertEqual(self.definition()["accent"], "#0a84ff")
+
+    def test_accent_from_the_wallpaper(self):
+        def wallpaper(color):
+            (self.root / "home/color").write_text(color)
+        def colors():
+            return json.loads(self.look("show", "--json"))["colors"]
+        units = self.config / "systemd/user"
+        # off: Plasma is not asked and nothing is watched
+        self.look("set", "mode=dark", "accent=Claude")
+        self.look("wallpaper")
+        self.assertEqual([p.name for p in (self.root / "home").iterdir()], [])
+        # Plasma does not answer: Blue
+        self.look("set", "accent=wallpaper")
+        self.assertEqual(colors()["accent"], "#0a84ff")
+        self.assertEqual(sorted(p.name for p in units.iterdir()), ["waldrich-look-wallpaper.path", "waldrich-look-wallpaper.service"])
+        for unit in units.iterdir():
+            self.assertTrue(unit.resolve().is_file(), unit)
+        wallpaper("db6e46")
+        self.look("wallpaper")
+        orange = colors()["accent"]
+        self.assertEqual(self.read("Colors:Selection", "BackgroundNormal"), look.to_kde(orange))
+        self.assertEqual(self.definition()["accent"], "wallpaper")
+        self.look("theme", "save", "Picture")
+        self.assertNotIn("wallpaperColor", json.loads((self.config / "waldrich/themes/Picture.json").read_text()))
+        # the same picture again: nothing is written
+        before = self.files()
+        self.look("wallpaper")
+        after = self.files()
+        self.assertEqual({p for p in after if before.get(p) != after[p]}, {"home/signals"})
+        # a mode change keeps the color, seen in the new mode, without asking
+        signals = (self.root / "home/signals").read_text().count("PlasmaShell.color")
+        self.look("set", "mode=light")
+        self.assertEqual((self.root / "home/signals").read_text().count("PlasmaShell.color"), signals)
+        # Plasma gone for a moment: the color stays
+        (self.root / "home/color").unlink()
+        self.look("wallpaper")
+        self.assertEqual(self.definition()["wallpaperColor"], "#db6e46")
+        wallpaper("919191")
+        self.look("wallpaper")
+        self.assertEqual(self.read("General", "ColorScheme"), "VitroLight")
+        self.look("set", "accent=Green")
+        self.assertNotIn("wallpaperColor", self.definition())
+        self.assertEqual(list(units.iterdir()), [])
+        # a theme brings the option, not the color it had
+        wallpaper("36afa0")
+        self.look("theme", "use", "Picture")
+        self.assertEqual(self.definition()["wallpaperColor"], "#36afa0")
+        self.look("undo")
+        self.assertEqual(list(units.iterdir()), [])
+        self.assertEqual(self.read("General", "ColorScheme"), "Mine")
+
+    def test_a_color_from_the_wallpaper_is_seen_well(self):
+        for mode, grounds in (("dark", ("#1e1e21", "#161618")), ("light", ("#ececef", "#ffffff"))):
+            for color in ("#000000", "#ffffff", "#808080", "#8792c3", "#201008", "#fff4c0", "#ffff00", "#0000ff", "#102060", "#36afa0"):
+                accent = look.vivid(color, mode, grounds)
+                accent = look.ACCENTS[accent][mode][0] if accent in look.ACCENTS else accent
+                for ground in grounds:
+                    self.assertGreaterEqual(look.contrast(accent, ground), 3, (mode, color, accent))
+                self.assertGreaterEqual(max(look.rgb(accent)) - min(look.rgb(accent)), 90, (mode, color, accent))
 
     def test_contrast(self):
         color = look.from_kde

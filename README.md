@@ -72,6 +72,7 @@ waldrich-look undo                                         # back to the setting
 
 - Nothing changes before the first `set`, `apply` or `theme use`; `--dry-run` shows what would. The first use applies the whole look, Vitro colors and desktop theme included.
 - `interfaceSize` changes the height of buttons, menu items and tabs in the Vitro style: live in Qt Widgets apps, after reopening in Qt Quick ones. Icons, Plasma and GTK apps keep their size, and the display scale is never touched.
+- `accent=wallpaper` takes the accent from the picture on the main screen, as Plasma sees it, and Blue when that is grey. It follows a new wallpaper after a few seconds, through a systemd user unit that exists only with this option on. A slideshow is followed only when you run `waldrich-look wallpaper`.
 - Programs can follow the look: watch the folder `~/.config/waldrich` and, when `appearance.json` changes, run `waldrich-look show --json`. It has every setting, `applied`, and the accent as `colors`. The file is replaced in one step; `undo` removes it.
 
 GTK 3 apps need [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) installed. Without it they keep their theme.
