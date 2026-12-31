@@ -255,20 +255,38 @@ class Test(unittest.TestCase):
         for args in (("use", "My look"), ("delete", "My look"), ("save", "../x"), ("save", ".x")):
             self.look("theme", *args, code=1)
 
+    def test_text_on_a_color_picked_by_hand(self):
+        def scheme(mode, accent, high=False):
+            return look.scheme({"mode": mode, "accent": accent, "highContrast": high})
+        for name, modes in look.ACCENTS.items():
+            for mode, (color, _, _) in modes.items():
+                for high in (False, True):
+                    self.assertEqual(scheme(mode, color, high), scheme(mode, name, high), (name, mode, high))
+        # another mode's Blue is still a color of its own, with white; below 3:1 the text is dark
+        for mode, accent, text in (("light", "#0a84ff", "#ffffff"), ("dark", "#949494", "#ffffff"), ("dark", "#959595", "#1d1d1f"), ("dark", "#ffcc00", "#1d1d1f")):
+            name, groups = scheme(mode, accent)
+            self.assertIn(accent[1:], name)
+            self.assertEqual(look.from_kde(groups["Colors:Selection"]["ForegroundNormal"]), text, (mode, accent))
+        self.look("set", "mode=dark", "accent=#0A84FF")
+        self.assertEqual(json.loads(self.look("show", "--json"))["colors"], {"accent": "#0a84ff", "onAccent": "#ffffff", "link": "#5aa9ff"})
+        self.assertEqual(self.definition()["accent"], "#0a84ff")
+
     def test_contrast(self):
         color = look.from_kde
         for mode in ("dark", "light"):
-            for accent in (*look.ACCENTS, "#000000", "#ffffff", "#ffff00", "#808080", "#0000ff"):
+            for accent in (*look.ACCENTS, "#000000", "#ffffff", "#ffff00", "#808080", "#0000ff", "#0a84ff", "#ff453a"):
                 for high in (False, True):
                     groups = look.scheme({"mode": mode, "accent": accent, "highContrast": high})[1]
                     for name in [g for g in groups if g.startswith("Colors:")]:
                         group = groups[name]
                         texts = [k for k in group if k.startswith("Foreground")] if high else ["ForegroundNormal"]
-                        # white on Vitro's own blue stays below 4.5, as on macOS
-                        least = 7 if high else 3.6
+                        # white on an accent may stay below 4.5, as on macOS
+                        least = 7 if high else 3 if name == "Colors:Selection" else 4.5
                         for ground in ("BackgroundNormal", "BackgroundAlternate"):
                             for text in texts:
                                 self.assertGreaterEqual(look.contrast(color(group[text]), color(group[ground])), least, (mode, accent, name, text))
+                            if name != "Colors:Selection" and groups["General"]["ColorScheme"] != "VitroLight":  # used as it comes
+                                self.assertGreaterEqual(look.contrast(color(group["ForegroundLink"]), color(group[ground])), 7 if high else 4.5, (mode, accent, name))
                             if high:
                                 self.assertGreaterEqual(look.contrast(color(group["DecorationFocus"]), color(group[ground])), 4.5, (mode, accent, name))
                         if high and name != "Colors:Selection":  # the style draws borders this strong
