@@ -228,6 +228,39 @@ class Test(unittest.TestCase):
         self.look("undo")
         self.assertEqual(self.konsole(), "VitroDarkGlass")
 
+    def test_theme_files_in_use_are_left_alone(self):
+        themes = [self.root / "data" / name for name in ("plasma/desktoptheme/vitro", "aurorae/themes/VitroDark", "aurorae/themes/VitroLight")]
+        def inodes():
+            return {str(p): p.stat().st_ino for theme in themes for p in theme.rglob("*") if p.is_file()}
+        self.look("set", "mode=dark")
+        cache = self.root / "cache/plasma_theme_vitro.kcache"
+        cache.parent.mkdir(exist_ok=True)
+        cache.touch()
+        before = inodes()
+        self.look("set", "mode=light")
+        self.assertEqual(inodes(), before)
+        self.assertTrue(cache.exists())
+        # after an update: only what differs is replaced, and what is no longer part of the theme goes
+        old, gone = themes[0] / "widgets/button.svg", themes[0] / "widgets/gone.svg"
+        wanted = old.read_text()
+        old.write_text("old")
+        gone.touch()
+        self.look("apply")
+        self.assertEqual(old.read_text(), wanted)
+        self.assertEqual({p for p, inode in inodes().items() if before.get(p) != inode}, {str(old)})
+        self.assertFalse(gone.exists() or cache.exists())
+        self.assertEqual(self.read("Theme", "name", "plasmarc"), "vitro")
+        # another scale on X11: other title bars, the same Plasma theme
+        (self.root / "bin/xrdb").write_text("#!/bin/sh\necho Xft.dpi: 192\n")
+        (self.root / "bin/xrdb").chmod(0o755)
+        self.env["XDG_SESSION_TYPE"] = "x11"
+        before = inodes()
+        self.look("apply")
+        changed = {p for p, inode in inodes().items() if before[p] != inode}
+        self.assertTrue(changed)
+        self.assertFalse([p for p in changed if "aurorae" not in p])
+        self.assertEqual(list((self.root / "data").glob(".vitro*")), [])
+
     def test_undo_restores_a_system_default(self):
         (self.root / "system").mkdir()
         (self.root / "system/kdeglobals").write_text("[General]\nfixed=Mono,9\n")

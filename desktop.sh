@@ -20,6 +20,20 @@ restore() { # name, value prefix that is still ours
     if [[ $old == == ]]; then kwriteconfig6 --file "$file" --group "$group" --key "$key" ''; else put "$file" "$group" "$key" "${old%=}"; fi
 }
 bus() { timeout 5 qdbus6 "$@" 2> /dev/null || true; }
+# move a built theme over the one in use, file by file and only what differs: Plasma, the dock and
+# KWin read it live, and go on without a file they find missing. Fails if all was the same
+place() { # built folder, its place
+    local file files changed=
+    files=$(cd "$1" && find . -type f)
+    [[ ! -d $2 ]] || while IFS= read -r file; do
+        grep -qxF -- "$file" <<< "$files" || { rm -f "$2/$file"; changed=1; }
+    done < <(cd "$2" && find . -type f)
+    while IFS= read -r file; do
+        ! cmp -s "$1/$file" "$2/$file" || continue
+        mkdir -p "$(dirname "$2/$file")"; mv -f "$1/$file" "$2/$file"; changed=1
+    done <<< "$files"
+    [[ $changed ]]
+}
 plasma_theme() { plasma-apply-desktoptheme "$1" > /dev/null 2>&1 || true; }
 deco=org.kde.kdecoration2
 
@@ -52,22 +66,28 @@ if [[ ${1:-} == --remove ]]; then
 fi
 
 case ${1:-} in dark) mode=Dark gtk=adw-gtk3-dark ;; light) mode=Light gtk=adw-gtk3 ;; *) echo "usage: $0 dark|light|--remove" >&2; exit 2 ;; esac
-mkdir -p "$state"
+mkdir -p "$state" "$data"
+built=$(mktemp -d "$data/.vitro.XXXXXX"); trap 'rm -rf "$built"' EXIT # moving is one step only inside one file system
 
-rm -rf "$data/plasma/desktoptheme/vitro" "$data"/aurorae/themes/Vitro{Dark,Light}
-PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/theme.py" "$data/plasma/desktoptheme/vitro"
+now=$(get plasmarc Theme name)
+PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/theme.py" "$built/plasma"
+if place "$built/plasma" "$data/plasma/desktoptheme/vitro"; then
+    rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/plasma_theme_vitro*
+    # Plasma and the dock read new files only when the theme changes: leave it for a moment
+    if [[ $now == vitro ]]; then plasma_theme default; sleep 1; fi
+fi
 # the title bars are drawn for one scale on X11: run this again after changing it
 dpi=; [[ ${XDG_SESSION_TYPE:-} != x11 ]] || dpi=$(xrdb -query 2> /dev/null | awk '$1 == "Xft.dpi:" { print $2 }') || dpi=
-PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/decoration.py" "$data/aurorae/themes" "$(awk -v dpi="${dpi:-96}" 'BEGIN { print dpi / 96 }')"
-rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/plasma_theme_vitro*
-now=$(get plasmarc Theme name)
+PYTHONDONTWRITEBYTECODE=1 python3 "$here/plasma/decoration.py" "$built" "$(awk -v dpi="${dpi:-96}" 'BEGIN { print dpi / 96 }')"
+bars=
+for name in Vitro{Dark,Light}; do if place "$built/$name" "$data/aurorae/themes/$name"; then bars=new; fi; done
 [[ -f $state/plasma ]] || echo "${now:-default}" > "$state/plasma"
 plasma_theme vitro
 
 swap deco-library kwinrc $deco library org.kde.kwin.aurorae.v2
 keep deco-theme kwinrc $deco theme
 # KWin keeps the sizes of the theme in use, even if its files changed: leave it for a moment
-if [[ $(get kwinrc $deco theme) == "__aurorae__svg__Vitro$mode" ]]; then
+if [[ $bars && $(get kwinrc $deco theme) == "__aurorae__svg__Vitro$mode" ]]; then
     [[ $mode == Dark ]] && other=Light || other=Dark
     kwriteconfig6 --file kwinrc --group $deco --key theme "__aurorae__svg__Vitro$other"
     bus org.kde.KWin /KWin reconfigure; sleep 1
