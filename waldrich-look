@@ -248,12 +248,15 @@ def scheme(look):
     groups = ini(FILES / f"colors/{base}.colors")
     if not groups:
         raise Refused(f"{FILES}/colors/{base}.colors is missing: run Vitro's install.sh again")
+    # a color picked by hand that is a named accent looks like it
+    accent = next((name for name in ACCENTS if ACCENTS[name][mode][0] == accent), accent)
     if accent == "Blue" and not high:
         return base, groups
     if accent in ACCENTS:
         color, on, link = ACCENTS[accent][mode]
     else:
-        on = max("#ffffff", "#1d1d1f", key=lambda text: contrast(text, accent))
+        # white, as on the named accents, as long as it can be read
+        on = "#ffffff" if contrast("#ffffff", accent) >= 3 else "#1d1d1f"
         color, link = accent, accent
     if high:
         # selections stand out from the window: light with black text, or dark with white
