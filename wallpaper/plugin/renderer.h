@@ -29,6 +29,11 @@ public:
     static QUrl thumbnail(const QString &path, qint64 changed);
     /// Source of an Image with the size of the screen in pixels; the modes are those of Decode.
     Q_INVOKABLE static QUrl screen(const QString &path, int mode);
+    Q_INVOKABLE static bool isVideo(const QString &path);
+    Q_INVOKABLE static QUrl file(const QString &path)
+    {
+        return QUrl::fromLocalFile(path);
+    }
     /// A new picture is on screen: lets waldrich-look take the accent from it, when it was asked to.
     Q_INVOKABLE static void shown(const QString &path);
 };

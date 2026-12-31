@@ -9,24 +9,27 @@ WallpaperItem {
     id: root
 
     readonly property bool slides: configuration.Slideshow
+    readonly property bool still: Kirigami.Units.longDuration < 10 // reduced motion
     readonly property string picture: slides ? slideshow.current : configuration.Picture
-    readonly property string wanted: width > 0 && height > 0 && picture ? Renderer.screen(picture, configuration.FillMode) : ""
-    property Image front: first
-    readonly property Image back: front === first ? second : first
+    property Layer front: first
+    readonly property Layer back: front === first ? second : first
 
-    onWantedChanged: Qt.callLater(load)
-    Component.onCompleted: loading = slides || picture !== "" // the splash screen waits for the picture
+    onPictureChanged: Qt.callLater(load)
+    Component.onCompleted: {
+        loading = slides || picture !== ""; // the splash screen waits for the picture
+        load();
+    }
 
     function load() {
         if (fade.running) {
             fade.stop();
             settled();
         }
-        if (wanted === front.source.toString()) {
-            back.source = "";
+        if (picture === front.path) {
+            back.path = "";
             slideshow.shown();
-        } else {
-            back.source = wanted;
+        } else if (picture) {
+            back.path = picture;
         }
     }
 
@@ -36,7 +39,7 @@ WallpaperItem {
         back.z = 1;
         front.z = 0;
         front = back;
-        if (configuration.Fade && back.status === Image.Ready && fade.duration > 10) {
+        if (configuration.Fade && back.path && !still) {
             front.opacity = 0;
             fade.start();
         } else {
@@ -46,27 +49,68 @@ WallpaperItem {
 
     function settled() {
         front.opacity = 1;
-        back.source = ""; // one picture in memory
+        back.path = ""; // one picture in memory
         accentColorChanged(); // Plasma takes its colors again
-        Renderer.shown(picture);
+        Renderer.shown(front.path);
     }
 
-    component Layer: Image {
+    function failed() {
+        loading = false;
+        back.path = "";
+        if (slides)
+            slideshow.skip();
+    }
+
+    // a picture, or a video
+    component Layer: Item {
         id: layer
-        anchors.fill: parent
-        asynchronous: true
-        cache: false
-        retainWhileLoading: true
-        sourceSize: Qt.size(root.width, root.height) // Image multiplies it by the scale of the window
-        onStatusChanged: {
-            if (layer !== root.back)
-                return;
-            if (status === Image.Ready) {
+        property string path
+
+        function ready() {
+            if (layer === root.back && path)
                 root.ready();
-            } else if (status === Image.Error) {
-                root.loading = false;
-                if (root.slides)
-                    slideshow.skip();
+        }
+        function failed() {
+            if (layer === root.back && path)
+                root.failed();
+        }
+
+        anchors.fill: parent
+        onPathChanged: {
+            if (Renderer.isVideo(path)) {
+                player.setSource("Video.qml", {
+                    path,
+                    fillMode: Qt.binding(() => root.configuration.FillMode),
+                    still: Qt.binding(() => root.still),
+                    pauseOnBattery: Qt.binding(() => root.configuration.PauseOnBattery)
+                });
+            } else {
+                player.source = "";
+            }
+        }
+
+        Image {
+            anchors.fill: parent
+            asynchronous: true
+            cache: false
+            retainWhileLoading: true
+            source: layer.path && !Renderer.isVideo(layer.path) && root.width > 0 && root.height > 0 ? Renderer.screen(layer.path, root.configuration.FillMode) : ""
+            sourceSize: Qt.size(root.width, root.height) // Image multiplies it by the scale of the window
+            onStatusChanged: {
+                if (status === Image.Ready)
+                    layer.ready();
+                else if (status === Image.Error)
+                    layer.failed();
+            }
+        }
+        Loader {
+            id: player
+            anchors.fill: parent
+            onStatusChanged: if (status === Loader.Error) layer.failed()
+            Connections {
+                target: player.item
+                function onReady() { layer.ready(); }
+                function onFailed() { layer.failed(); }
             }
         }
     }
@@ -83,7 +127,7 @@ WallpaperItem {
         target: root.front
         from: 0
         to: 1
-        duration: Kirigami.Units.veryLongDuration * 2 // a few milliseconds with reduced motion
+        duration: Kirigami.Units.veryLongDuration * 2
         onFinished: root.settled()
     }
 

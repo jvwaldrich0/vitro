@@ -41,7 +41,7 @@ Known issues:
 
 ## Install
 
-You need CMake, Extra CMake Modules, a C++20 compiler, Gettext, Qt 6 and KDE Frameworks 6 (ColorScheme, Config, CoreAddons, FrameworkIntegration, GuiAddons, I18n, IconThemes, KCMUtils, Kirigami, WindowSystem) with their development files, plus libpng and libwebp for the wallpaper.
+You need CMake, Extra CMake Modules, a C++20 compiler, Gettext, Qt 6 and KDE Frameworks 6 (ColorScheme, Config, CoreAddons, FrameworkIntegration, GuiAddons, I18n, IconThemes, KCMUtils, KIO, Kirigami, WindowSystem) with their development files, plus libpng and libwebp for the wallpaper.
 
 Everything goes into your home directory, so Qt has to look for plugins there. Do this once, then log out and back in:
 
@@ -89,9 +89,10 @@ To try it on one app without installing, after a build:
 
 `install.sh` also adds a wallpaper type to Plasma, **Waldrich Collections**, and leaves the wallpaper you have. Choose it in *Desktop and Wallpaper*, for each screen; after an update, log in again to use the new version.
 
-- Add a folder and it becomes a collection, with the pictures in its subfolders. Files are never copied, moved or deleted, and removing a collection only takes it off the list. New and deleted files show up by themselves.
+- Add a folder and it becomes a collection, with the pictures and videos in its subfolders. Files are never copied, moved or deleted, and removing a collection only takes it off the list. New and deleted files show up by themselves.
 - Show one picture, or a slideshow of a collection: in order or shuffled, with *Next Wallpaper* in the desktop's menu. Broken files are skipped.
 - Folders with thousands of pictures stay smooth: thumbnails are made only for what you look at and kept in the cache other KDE apps use.
+- Videos play muted and over and over. They pause while a maximized or full-screen window covers the screen, while it is locked and, unless you turn that off, on battery; with reduced motion only a still frame shows. This needs `qt6-multimedia`, and `ffmpegthumbs` for their thumbnails; without the first, videos are left out and the rest works.
 - Pictures are read in the background at the size of the screen. The fade is optional and off with reduced motion.
 
 Checked in a nested Plasma 6.8 Wayland session, with two screens and scales of 100%, 125% and 150%. Not checked in an X11 session or on the lock screen.

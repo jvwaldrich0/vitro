@@ -30,23 +30,26 @@ private:
 
     QString m_folder;
     int m_request = 0;
+    bool m_there = false; // at the last look
     QFileSystemWatcher m_watcher;
     QTimer m_again;
 };
 
-/// The pictures of one folder and the folders in it, by name. Links to folders are not followed.
+/// The pictures and videos of one folder and the folders in it, by name. Links to folders are not followed.
 class Pictures : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString folder READ folder WRITE setFolder NOTIFY folderChanged)
     Q_PROPERTY(int count READ count NOTIFY listed)
+    Q_PROPERTY(bool videos READ videos NOTIFY listed) // whether there are any
     Q_PROPERTY(bool loading READ loading NOTIFY listed)
 public:
     enum Role {
         PathRole = Qt::UserRole,
         NameRole,
-        ThumbnailRole
+        ThumbnailRole,
+        VideoRole
     };
 
     explicit Pictures(QObject *parent = nullptr);
@@ -61,6 +64,7 @@ public:
     {
         return m_pictures.size();
     }
+    bool videos() const;
     bool loading() const
     {
         return m_loading;

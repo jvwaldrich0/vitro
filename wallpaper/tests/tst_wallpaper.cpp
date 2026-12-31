@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QImageReader>
+#include <QLibraryInfo>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -112,6 +113,19 @@ private Q_SLOTS:
         QVERIFY(!pictures.loading());
     }
 
+    void listsVideosWhenTheyCanPlay()
+    {
+        draw(u"a.png"_s);
+        scribble(u"b.mp4"_s);
+        Pictures pictures;
+        pictures.setFolder(m_folder->path());
+        QTRY_VERIFY(!pictures.loading());
+        const bool possible = QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::QmlImportsPath) + "/QtMultimedia"_L1);
+        QCOMPARE(pictures.count(), possible ? 2 : 1);
+        QCOMPARE(pictures.videos(), possible);
+        QCOMPARE(pictures.index(0).data(Pictures::VideoRole).toBool(), false);
+    }
+
     void noticesChanges()
     {
         for (int i = 0; i < 10; ++i) {
@@ -135,7 +149,8 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(pictures.count(), 10, 10000);
         QCOMPARE(reset.count(), 0);
 
-        // the whole folder goes away, and comes back
+        // the whole folder goes away, and comes back; not while it is still looked at because the files are new
+        QTest::qWait(5000);
         const QString away = m_folder->path() + "-away"_L1;
         QVERIFY(QDir().rename(m_folder->path(), away));
         QTRY_COMPARE_WITH_TIMEOUT(pictures.count(), 0, 10000);
@@ -164,7 +179,7 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("name");
         QTest::addColumn<QSize>("size");
-        for (const char *format : {"png", "jpg", "bmp"}) {
+        for (const char *format : {"png", "jpg", "bmp", "tif"}) {
             const QString name = u"a."_s + QLatin1StringView(format);
             QTest::addRow("%s, larger and wider", format) << name << QSize(1600, 400);
             QTest::addRow("%s, larger and taller", format) << name << QSize(400, 1600);

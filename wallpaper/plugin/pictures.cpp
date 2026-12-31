@@ -18,7 +18,10 @@ Scanner::Scanner()
 {
     m_again.setSingleShot(true);
     connect(&m_again, &QTimer::timeout, this, &Scanner::rescan);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &folder) {
+        if (m_there && folder == QFileInfo(m_folder).path() && QFileInfo(m_folder).isDir()) {
+            return; // about something else next to it
+        }
         if (!m_again.isActive()) { // once a second while many files arrive
             m_again.start(1s);
         }
@@ -51,6 +54,10 @@ void Scanner::rescan()
         there = QFileInfo(there).path();
     }
     folders.append(there);
+    m_there = there == m_folder;
+    if (m_there && there != "/"_L1) {
+        folders.append(QFileInfo(there).path()); // a folder does not tell that it was renamed itself, the one around it does
+    }
 
     struct Entry {
         Picture picture;
@@ -63,7 +70,7 @@ void Scanner::rescan()
     std::vector<Entry> entries;
     qint64 newest = 0;
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    if (there == m_folder) {
+    if (m_there) {
         QDirIterator it(m_folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             if (m_request != wanted) {
@@ -74,7 +81,7 @@ void Scanner::rescan()
                 if (!info.isSymLink() && folders.size() < watched) {
                     folders.append(info.filePath());
                 }
-            } else if (Decode::isPicture(info.fileName()) && info.size() > 0) {
+            } else if ((Decode::isPicture(info.fileName()) || Decode::isVideo(info.fileName())) && info.size() > 0) {
                 const qint64 changed = info.lastModified(QTimeZone::UTC).toSecsSinceEpoch();
                 newest = changed <= now ? qMax(newest, changed) : newest;
                 entries.push_back({{info.filePath(), changed}, collator.sortKey(info.filePath().sliced(m_folder.size()))});
@@ -202,6 +209,13 @@ int Pictures::indexOf(const QString &path) const
     return -1;
 }
 
+bool Pictures::videos() const
+{
+    return std::any_of(m_pictures.begin(), m_pictures.end(), [](const Picture &picture) {
+        return Decode::isVideo(picture.path);
+    });
+}
+
 int Pictures::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_pictures.size();
@@ -220,11 +234,13 @@ QVariant Pictures::data(const QModelIndex &index, int role) const
         return picture.path.sliced(picture.path.lastIndexOf(u'/') + 1);
     case ThumbnailRole:
         return Renderer::thumbnail(picture.path, picture.changed);
+    case VideoRole:
+        return Decode::isVideo(picture.path);
     }
     return {};
 }
 
 QHash<int, QByteArray> Pictures::roleNames() const
 {
-    return {{PathRole, "path"}, {NameRole, "name"}, {ThumbnailRole, "thumbnail"}};
+    return {{PathRole, "path"}, {NameRole, "name"}, {ThumbnailRole, "thumbnail"}, {VideoRole, "video"}};
 }

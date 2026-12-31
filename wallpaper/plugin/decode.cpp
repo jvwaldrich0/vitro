@@ -3,13 +3,19 @@
 
 #include "shrink.h"
 
+#include <KFileItem>
+#include <KIO/PreviewJob>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QLibraryInfo>
 #include <QMutex>
 #include <QPainter>
+#include <QPointer>
 #include <QSaveFile>
+#include <QSemaphore>
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
@@ -18,6 +24,40 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+/// A file that does not look like one: Qt maps TIFF files, and one cut short meanwhile would take the whole program down.
+class Plain : public QIODevice
+{
+public:
+    explicit Plain(const QString &path)
+        : m_file(path)
+    {
+        if (m_file.open(QIODevice::ReadOnly)) {
+            open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+        }
+    }
+    qint64 size() const override
+    {
+        return m_file.size();
+    }
+    bool seek(qint64 to) override
+    {
+        return QIODevice::seek(to) && m_file.seek(to);
+    }
+
+protected:
+    qint64 readData(char *data, qint64 most) override
+    {
+        return m_file.read(data, most);
+    }
+    qint64 writeData(const char *, qint64) override
+    {
+        return -1;
+    }
+
+private:
+    QFile m_file;
+};
+
 QRect middle(QSize inner, QSize outer)
 {
     return QRect(QPoint((outer.width() - inner.width()) / 2, (outer.height() - inner.height()) / 2), inner);
@@ -64,25 +104,71 @@ QImage tile(const QImage &image, QSize pixels)
     return round;
 }
 
-void save(const QString &file, QImage image, const QString &uri, const QString &changed, QSize full)
-{
-    // the names and rights of the freedesktop.org thumbnail specification
-    const QString folder = QFileInfo(file).path();
-    if (!QDir().mkpath(folder)) {
-        return;
+/// A place in the thumbnail cache, with the names and rights of the freedesktop.org specification.
+struct Saved {
+    int size = 0; // the longer side
+    QString file, uri, changed;
+
+    static QString folder()
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/thumbnails/"_L1;
     }
-    QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-    image.setText(u"Thumb::URI"_s, uri);
-    image.setText(u"Thumb::MTime"_s, changed);
-    image.setText(u"Thumb::Image::Width"_s, QString::number(full.width()));
-    image.setText(u"Thumb::Image::Height"_s, QString::number(full.height()));
-    image.setText(u"Software"_s, u"Vitro"_s);
-    QSaveFile out(file);
-    if (out.open(QIODevice::WriteOnly) && QImageWriter(&out, "png").write(image)) {
-        out.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-        out.commit();
+
+    Saved(const QString &path, qint64 changed, QSize pixels)
+        : uri(QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded()))
+        , changed(QString::number(changed))
+    {
+        QLatin1StringView name;
+        for (const auto &[limit, folder] :
+             {std::pair(128, "normal/"_L1), std::pair(256, "large/"_L1), std::pair(512, "x-large/"_L1), std::pair(1024, "xx-large/"_L1)}) {
+            size = limit;
+            name = folder;
+            if (limit >= qMax(pixels.width(), pixels.height())) {
+                break;
+            }
+        }
+        file = folder() + name + QString::fromLatin1(QCryptographicHash::hash(uri.toLatin1(), QCryptographicHash::Md5).toHex()) + ".png"_L1;
     }
+
+    QImage read() const
+    {
+        const QImage image = QFileInfo::exists(file) ? QImage(file, "png") : QImage();
+        return image.text(u"Thumb::MTime"_s) == changed && image.text(u"Thumb::URI"_s) == uri ? image : QImage();
+    }
+
+    void write(QImage image, QSize full) const
+    {
+        const QString folder = QFileInfo(file).path();
+        if (!QDir().mkpath(folder)) {
+            return;
+        }
+        QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        image.setText(u"Thumb::URI"_s, uri);
+        image.setText(u"Thumb::MTime"_s, changed);
+        image.setText(u"Thumb::Image::Width"_s, QString::number(full.width()));
+        image.setText(u"Thumb::Image::Height"_s, QString::number(full.height()));
+        image.setText(u"Software"_s, u"Vitro"_s);
+        QSaveFile out(file);
+        if (out.open(QIODevice::WriteOnly) && QImageWriter(&out, "png").write(image)) {
+            out.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+            out.commit();
+        }
+    }
+};
 }
+
+static QByteArray suffix(const QString &name)
+{
+    return name.sliced(name.lastIndexOf(u'.') + 1).toLower().toLatin1();
+}
+
+bool Decode::isVideo(const QString &name)
+{
+    static const QSet<QByteArray> known = [] {
+        const bool installed = QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::QmlImportsPath) + "/QtMultimedia/qmldir"_L1);
+        return installed ? QSet<QByteArray>{"avi", "m4v", "mkv", "mov", "mp4", "ogv", "webm"} : QSet<QByteArray>();
+    }();
+    return known.contains(suffix(name));
 }
 
 bool Decode::isPicture(const QString &name)
@@ -97,12 +183,13 @@ bool Decode::isPicture(const QString &name)
         }
         return found;
     }();
-    return known.contains(name.sliced(name.lastIndexOf(u'.') + 1).toLower().toLatin1());
+    return known.contains(suffix(name));
 }
 
 QImage Decode::screen(const QString &path, QSize pixels, Mode mode)
 {
-    QImageReader reader(path);
+    Plain file(path);
+    QImageReader reader(&file);
     QImage image;
     if (mode == Fill) {
         image = read(reader, pixels, Qt::KeepAspectRatioByExpanding);
@@ -138,25 +225,14 @@ QImage Decode::screen(const QString &path, QSize pixels, Mode mode)
 
 QImage Decode::thumbnail(const QString &path, qint64 changed, QSize pixels)
 {
-    const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/thumbnails/"_L1;
-    const std::pair<int, QLatin1StringView> sizes[] = {{128, "normal/"_L1}, {256, "large/"_L1}, {512, "x-large/"_L1}, {1024, "xx-large/"_L1}};
-    auto size = std::begin(sizes);
-    while (size->first < qMax(pixels.width(), pixels.height()) && size + 1 != std::end(sizes)) {
-        ++size;
+    const Saved saved(path, changed, pixels);
+    if (const QImage image = saved.read(); !image.isNull()) {
+        return tile(image, pixels);
     }
-    const QByteArray uri = QUrl::fromLocalFile(path).toEncoded();
-    const QString name = QString::fromLatin1(QCryptographicHash::hash(uri, QCryptographicHash::Md5).toHex());
-    const QString file = cache + size->second + name + ".png"_L1;
-
-    if (QFileInfo::exists(file)) {
-        const QImage saved(file, "png");
-        if (saved.text(u"Thumb::MTime"_s) == QString::number(changed) && saved.text(u"Thumb::URI"_s) == QLatin1StringView(uri)) {
-            return tile(saved, pixels);
-        }
-    }
-    QImageReader reader(path);
+    Plain file(path);
+    QImageReader reader(&file);
     const QSize full = reader.size();
-    const QSize box(size->first, size->first);
+    const QSize box(saved.size, saved.size);
     const bool large = full.width() > box.width() || full.height() > box.height();
     QImage image;
     if (large && reader.transformation() == QImageIOHandler::TransformationNone) {
@@ -175,8 +251,44 @@ QImage Decode::thumbnail(const QString &path, qint64 changed, QSize pixels)
         image = image.scaled(box, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
     // a small picture is its own thumbnail
-    if (large && !path.startsWith(cache)) {
-        save(file, image, QString::fromLatin1(uri), QString::number(changed), full);
+    if (large && !path.startsWith(Saved::folder())) {
+        saved.write(image, full);
     }
     return tile(image, pixels);
+}
+
+QImage Decode::videoThumbnail(const QString &path, qint64 changed, QSize pixels, const std::atomic<bool> &stop)
+{
+    const Saved saved(path, changed, pixels);
+    if (const QImage image = saved.read(); !image.isNull()) {
+        return tile(image, pixels);
+    }
+    struct Shared { // with the job, which may outlive the wait
+        QSemaphore done;
+        QImage image;
+        QPointer<KIO::PreviewJob> job;
+    };
+    const auto shared = std::make_shared<Shared>();
+    QMetaObject::invokeMethod(qApp, [shared, path, size = saved.size] {
+        const QStringList plugins{u"ffmpegthumbs"_s};
+        shared->job = new KIO::PreviewJob({KFileItem(QUrl::fromLocalFile(path))}, QSize(size, size), &plugins); // it saves the thumbnail too
+        shared->job->setIgnoreMaximumSize();
+        QObject::connect(shared->job, &KIO::PreviewJob::generated, shared->job, [shared](const KFileItem &, const QImage &image) {
+            shared->image = image;
+        });
+        QObject::connect(shared->job, &KJob::finished, shared->job, [shared] {
+            shared->done.release();
+        });
+    });
+    while (!shared->done.tryAcquire(1, 100)) {
+        if (stop) {
+            QMetaObject::invokeMethod(qApp, [shared] {
+                if (shared->job) {
+                    shared->job->kill();
+                }
+            });
+            return {};
+        }
+    }
+    return shared->image.isNull() ? QImage() : tile(shared->image, pixels);
 }

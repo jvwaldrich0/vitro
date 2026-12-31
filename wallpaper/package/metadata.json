@@ -2,7 +2,7 @@
     "KPackageStructure": "Plasma/Wallpaper",
     "KPlugin": {
         "Authors": [{ "Name": "João V. Waldrich" }],
-        "Description": "Pictures from your own folders, one or a slideshow",
+        "Description": "Pictures and videos from your own folders, one or a slideshow",
         "Icon": "preferences-desktop-wallpaper",
         "Id": "lu.waldrich.wallpaper",
         "License": "GPL-3.0+",
